@@ -954,7 +954,9 @@ const balanceMesSolo = (pid, mk) => { mk = mk || hoyMes(); return balancePersona
 // Lo que queda sin saldar con una persona en un mes pasa al siguiente (desde que usás la app): si se arreglan en diciembre lo de noviembre, el pago de diciembre lo cubre.
 const mesesEntre = (a, b) => { const r = []; for (let m = a; m < b; m = addMes(m, 1)) r.push(m); return r; };
 const arrastrePer = (pid, mk) => mesesEntre(inicio(), mk || hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0);
-const balanceMes = (pid, mk) => { mk = mk || hoyMes(); return balanceMesSolo(pid, mk) + arrastrePer(pid, mk); };
+// Si en cada moneda quedan en cero, están a mano: la diferencia de cotización entre lo que se cargó en dólares un día y otro no es una deuda
+const monEnCero = t => Object.entries(t).every(([k, v]) => Math.abs(v) < (esPpal(k) ? 0.5 : 0.005));
+const balanceMes = (pid, mk) => { mk = mk || hoyMes(); const b = balanceMesSolo(pid, mk) + arrastrePer(pid, mk); return Math.abs(b) >= 1 && monEnCero(balanceMesMon(pid, mk)) ? 0 : b; };
 function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); for (const m of mesesEntre(inicio(), mk)) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
 // Texto chico: "incluye $ 2.663 de noviembre" o, en un mes cerrado, "pasó a diciembre"
 function notaArrastrePer(pid, mk){
@@ -965,7 +967,7 @@ function notaArrastrePer(pid, mk){
   return `${(arr > 0) === (b > 0) ? 'incluye' : 'descontados'} ${fmt(Math.abs(arr))} de ${de.length === 1 && de[0] === ant ? MESES[+ant.slice(5) - 1].toLowerCase() : 'meses anteriores'}`;
 }
 // En Pendientes del mes: lo que le debés a cada persona hasta ese mes (tu parte de lo que pagó, cuotas incluidas)
-function pendientesPersonas(mk, list){ if (mk < hoyMes()) return list; for (const x of PERS()){ const b = balancePersona(x.id, mk) - balancePersona(x.id, addMes(mk, -1)) + arrastrePer(x.id, mk); if (b <= -1) list.push({kind:'per', persona:x.id, monto:Math.round(-b), uyu:-b}); else if (b >= 1) list.push({kind:'cob', persona:x.id, monto:Math.round(b), uyu:b}); } return list; }
+function pendientesPersonas(mk, list){ if (mk < hoyMes()) return list; for (const x of PERS()){ const b = balancePersona(x.id, mk) - balancePersona(x.id, addMes(mk, -1)) + arrastrePer(x.id, mk); if (Math.abs(b) >= 1 && monEnCero(balanceMesMon(x.id, mk))) continue; if (b <= -1) list.push({kind:'per', persona:x.id, monto:Math.round(-b), uyu:-b}); else if (b >= 1) list.push({kind:'cob', persona:x.id, monto:Math.round(b), uyu:b}); } return list; }
 const usaPersona = pid => S.plant.some(p => p.persona === pid) || S.movs.some(m => m.saldo === pid || m.cargo === pid || (m.split && ((m.split.con || []).includes(pid) || m.split.pagador === pid)));
 function sumar(r, m, v, pend){
   if (m.ajeno) return; // gasto de una salida que pagó otra persona: queda solo en la salida
