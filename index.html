@@ -953,17 +953,17 @@ function balanceMesMonSolo(pid, mk){ mk = mk || hoyMes(); const t = {};
 const balanceMesSolo = (pid, mk) => { mk = mk || hoyMes(); return balancePersona(pid, mk) - balancePersona(pid, addMes(mk, -1)) + obligaciones(pid, mk).reduce((a, o) => a + o.v, 0); };
 // Lo que queda sin saldar con una persona en un mes pasa al siguiente (desde que usás la app): si se arreglan en diciembre lo de noviembre, el pago de diciembre lo cubre.
 const mesesEntre = (a, b) => { const r = []; for (let m = a; m < b; m = addMes(m, 1)) r.push(m); return r; };
-const arrastrePer = (pid, mk) => mesesEntre(inicio(), mk || hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0);
+const arrastrePer = (pid, mk) => mesesEntre(inicio(), mk || hoyMes()).filter(m => m < hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0); // solo de meses que ya terminaron
 // Si en cada moneda quedan en cero, están a mano: la diferencia de cotización entre lo que se cargó en dólares un día y otro no es una deuda
 const monEnCero = t => Object.entries(t).every(([k, v]) => Math.abs(v) < (esPpal(k) ? 0.5 : 0.005));
 const balanceMes = (pid, mk) => { mk = mk || hoyMes(); const b = balanceMesSolo(pid, mk) + arrastrePer(pid, mk); return Math.abs(b) >= 1 && monEnCero(balanceMesMon(pid, mk)) ? 0 : b; };
-function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); for (const m of mesesEntre(inicio(), mk)) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
+function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); for (const m of mesesEntre(inicio(), mk).filter(m => m < hoyMes())) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
 // Texto chico: "incluye $ 2.663 de noviembre" o, en un mes cerrado, "pasó a diciembre"
 function notaArrastrePer(pid, mk){
   const b = balanceMes(pid, mk), arr = arrastrePer(pid, mk), ant = addMes(mk, -1), sig = MESES[+addMes(mk, 1).slice(5) - 1].toLowerCase();
   if (mk < hoyMes() && Math.abs(b) >= 1) return `pasó a ${sig}`;
   if (Math.abs(arr) < 1 || Math.abs(b) < 1) return '';
-  const de = mesesEntre(inicio(), mk).filter(m => Math.abs(balanceMesSolo(pid, m)) >= 1);
+  const de = mesesEntre(inicio(), mk).filter(m => m < hoyMes() && Math.abs(balanceMesSolo(pid, m)) >= 1);
   return `${(arr > 0) === (b > 0) ? 'incluye' : 'descontados'} ${fmt(Math.abs(arr))} de ${de.length === 1 && de[0] === ant ? MESES[+ant.slice(5) - 1].toLowerCase() : 'meses anteriores'}`;
 }
 // En Pendientes del mes: lo que le debés a cada persona hasta ese mes (tu parte de lo que pagó, cuotas incluidas)
@@ -1047,8 +1047,7 @@ function arrastreDia(mk){
   const desde = S.cfg.fechaSaldos || `${inicio()}-01`, dm = desde.slice(0, 7);
   if (mk < inicio() || mk < dm || (mk === dm && desde.slice(8) !== '01')) return null;
   const prev = addMes(mk, -1);
-  if (prev < hoyMes()) return cierreDia(prev);
-  return (arrastreDia(prev) || 0) + resumen(prev).saldoFin;
+  return prev < hoyMes() ? cierreDia(prev) : null; // recién cuando el mes terminó de verdad: antes no hay sobrante que pasar
 }
 function cajaBase(mk){
   let t = 0;
@@ -2878,7 +2877,7 @@ function abrirAyuda(){
         <li><em>Ingreso extra</em> (en un ingreso): aguinaldo, bono, venta. Análisis lo muestra aparte para que no infle el ingreso habitual.</li></ul></div>
       <div><h4>3. Cada mes</h4><ul>
         <li>En <strong>Pendientes</strong> aparecen tus gastos recurrentes y el pago estimado de cada tarjeta. Tocá <em>Pagado</em> si fue el monto habitual, o tocá el nombre para poner el monto real. <em>Omitir</em> lo saca solo de este mes.</li>
-        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Para meses que todavía no cerraron, usa lo que se espera que sobre.</li></ul></div>
+        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Pasa recién cuando el mes termina: los meses que vienen no suman nada hasta entonces.</li></ul></div>
       <div><h4>Gastos compartidos</h4><ul>
         <li>En <strong>Ajustes → Personas</strong> agregás con quién compartís gastos. Al cargar un gasto, marcá <em>Compartido</em>, tocá su nombre, elegí quién pagó y qué parte paga cada uno (por defecto, mitad y mitad).</li>
         <li>Si pagaste vos, el gasto sale entero de tu cuenta y la otra persona te debe su parte. Si pagó la otra persona, no toca tus cuentas y le debés la tuya.</li>
