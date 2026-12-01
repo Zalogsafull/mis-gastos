@@ -569,6 +569,9 @@ function txtMon(t, signo = 1){
   return ks.map((k, i) => { const v = t[k] * signo; return (i ? (v < 0 ? ' − ' : ' + ') : '') + `<span class="nw">${fmtEn(i ? Math.abs(v) : v, k)}</span>`; }).join('');
 }
 const toBase = m => (m.monto||0) * (esPpal(m.moneda) ? 1 : (m.tasa || tasaDe(m.moneda)));
+// Un pago entre personas que salda recurrentes (ej. Bhu): el total es informativo. Bhu queda cobrado/pagado con su plata y su categoría,
+// y el pago mueve solo el resto (cubre: lo que ya entró o salió con esos recurrentes, en la moneda del pago)
+const factorPago = m => m && m.saldo && +m.cubre > 0 && +m.monto > 0 ? 1 - (+m.cubre) / (+m.monto) : 1; // puede dar negativo: pagó menos que los recurrentes porque le debías algo
 const monLbl = id => MON(id).simbolo;
 
 // Cuentas y tarjetas
@@ -663,7 +666,7 @@ function itemsDelMes(mk){
       const i = difMes(mk, m.inicioCuotas || mesDe(m.fecha));
       if (i >= 0 && i < n) out.push({m, uyu: toBase(m)/n, cuota: i+1, cuotas: n});
     } else if (mesDe(m.fecha) === mk){
-      out.push({m, uyu: toBase(m), cuota: 0, cuotas: 1});
+      out.push({m, uyu: toBase(m) * factorPago(m), cuota: 0, cuotas: 1});
     }
   }
   return out;
@@ -810,7 +813,7 @@ function fraseMov(m, v){
   if (m.saldo){ const n = nomPer(m.saldo), mo = nomMedioDe(m.saldo, m.medioOtro);
     return m.tipo === 'ingreso' ? `${n} te da ${fmt(v)}${med ? ` y entra en ${med}` : ''}: baja lo que te debe.` : `Le das ${fmt(v)} a ${n}${med ? ` desde ${med}` : ''}${mo ? ` y entra en su ${mo}` : ''}: baja lo que le debés.`; }
   if (m.cargo){ const n = nomPer(m.cargo), q = m.concepto || 'su parte';
-    if (m.compensado && m.enPago) return `${m.tipo === 'ingreso' ? `${n} te pagó` : `Le pagaste a ${n}`} ${q} dentro del pago del ${diaMes(m.enPago)} (${fmt(v)}).`;
+    if (m.enPago) return `${m.tipo === 'ingreso' ? `${n} te pagó` : `Le pagaste a ${n}`} ${q} dentro del pago del ${diaMes(m.enPago)} (${fmt(v)}).`;
     if (m.compensado) return m.tipo === 'ingreso' ? `${n} no te pagó ${q}: te lo sigue debiendo (${fmt(v)}).` : `No le pagaste ${q} a ${n}: lo descontás de lo que te debe (${fmt(v)}).`;
     return m.tipo === 'ingreso' ? `${n} te pagó ${q}: entran ${fmt(v)}${med ? ` en ${med}` : ''}.` : `Le pagaste ${q} a ${n}: salen ${fmt(v)}${med ? ` de ${med}` : ''}.`; }
   const sp = m.split; if (!sp || !(sp.con || []).length) return '';
@@ -842,7 +845,7 @@ async function asegurarViajes(){
 }
 let MIGVJ = false;
 // La categoría Inversiones deja de existir: lo que estaba ahí pasa a Vivienda (o a la categoría por defecto) con la marca "Es inversión"
-let MIGINV = false;
+let MIGPAG = false, MIGINV = false;
 async function migrarInversiones(){
   if (MIGINV) return; MIGINV = true;
   try {
@@ -855,6 +858,20 @@ async function migrarInversiones(){
     await guardarCfg({cats: CATS().filter(c => !ids.has(c.id))});
   } catch(e){ registrarError('Pasar Inversiones a Vivienda', e); }
 }
+async function migrarPagosCubiertos(){
+  if (MIGPAG) return; MIGPAG = true;
+  try {
+    for (const pg of S.movs.filter(m => m.saldo && m.estado === 'pagado' && !m.sinPlata && !(+m.cubre > 0) && (m.tipo === 'ingreso' || m.tipo === 'gasto'))){
+      const mk = mesDe(pg.fecha), its = S.movs.filter(m => m.cargo === pg.saldo && m.compensado && m.estado === 'pagado' && m.tipo === pg.tipo && mesDe(m.fecha) === mk);
+      let resto = toBase(pg), usados = []; for (const m of its) if (toBase(m) <= resto + 1){ usados.push(m); resto -= toBase(m); }
+      if (!usados.length) continue;
+      const cubre = cubreDe(usados.map(m => ({v: toBase(m)})), pg);
+      for (const m of usados) await S.db.collection(COL.movs).doc(m.id).update({compensado:false, enPago: pg.fecha, ...(pg.cuenta && CTA(pg.cuenta) ? {cuenta: pg.cuenta, tarjeta:null} : {})});
+      await S.db.collection(COL.movs).doc(pg.id).update({cubre});
+    }
+  } catch(e){ registrarError('Pasar lo descontado a cobrado', e); }
+}
+const hayDescontadoConPago = () => S.movs.some(m => m.cargo && m.compensado && m.estado === 'pagado' && S.movs.some(pg => pg.saldo === m.cargo && pg.estado === 'pagado' && !pg.sinPlata && !(+pg.cubre > 0) && pg.tipo === m.tipo && mesDe(pg.fecha) === mesDe(m.fecha)));
 async function migrarViajes(){
   if (MIGVJ) return; MIGVJ = true;
   try {
@@ -887,7 +904,7 @@ function efectoPersona0(m, pid, hasta){
   // Ingreso que te paga una persona (ej. su parte del alquiler): si te lo pagó, queda a mano; si lo descontaste de lo que le debés, te lo debe
   if ((m.cargo === pid || m.saldo === pid) && mesDe(m.fecha) > (hasta || hoyMes())) return 0;
   if (m.cargo === pid) return m.estado === 'pagado' && m.compensado ? (m.tipo === 'ingreso' ? toBase(m) : -toBase(m)) : 0; // pagado en efectivo: lo que se debían y el pago se anulan
-  if (m.saldo === pid) return m.tipo === 'ingreso' ? -toBase(m) : toBase(m);
+  if (m.saldo === pid) return (m.tipo === 'ingreso' ? -toBase(m) : toBase(m)) * factorPago(m);
   const sp = m.split; if (!sp || !(sp.con || []).includes(pid)) return 0;
   const n1 = Math.max(1, m.cuotas|0 || 1) === 1, tot = toBase(m) * (n1 ? (mesPerP(m, pid) <= (hasta || hoyMes()) ? 1 : 0) : devengado(m, hasta)), partes = sp.partes || {};
   if (sp.pagador === 'yo' || !sp.pagador) return tot * (+partes[pid] || 0) / 100;
@@ -1012,8 +1029,8 @@ function efectos(m){
 function efectos0(m){
   const v = m.monto || 0;
   if (m.compensado || m.ajeno || m.sinPlata) return []; // ajeno: lo pagó otra persona en una salida; sinPlata: deuda de antes, no mueve plata
-  if (m.tipo === 'gasto') return isCard(m) || pagoOtro(m) ? [] : [{c:m.cuenta, mon:m.moneda, v:-v}];
-  if (m.tipo === 'ingreso') return [{c:m.cuenta, mon:m.moneda, v}];
+  if (m.tipo === 'gasto') return isCard(m) || pagoOtro(m) ? [] : [{c:m.cuenta, mon:m.moneda, v:-v * factorPago(m)}];
+  if (m.tipo === 'ingreso') return [{c:m.cuenta, mon:m.moneda, v: v * factorPago(m)}];
   if (m.tipo === 'pago') return [{c:m.cuenta, mon:m.moneda, v:-v}];
   if (m.tipo === 'mover') return [{c:m.de, mon:m.moneda, v:-v}, {c:m.a, mon:m.monA || m.moneda, v: m.montoA != null ? m.montoA : v}];
   return [];
@@ -1050,7 +1067,7 @@ function arrastreDia(mk){
 }
 function cajaBase(mk){
   let t = 0;
-  for (const x of itemsDelMes(mk)){ const m = x.m; if (m.estado !== 'pagado' || isCard(m)) continue; const b = toBase(m); for (const e of efectos0(m)) if (e.c && e.c !== 'ext' && esDia(e.c) && CTA(e.c)) t += e.v < 0 ? -b : b; }
+  for (const x of itemsDelMes(mk)){ const m = x.m; if (m.estado !== 'pagado' || isCard(m)) continue; const b = toBase(m) * factorPago(m); for (const e of efectos0(m)) if (e.c && e.c !== 'ext' && esDia(e.c) && CTA(e.c)) t += e.v < 0 ? -b : b; }
   return t;
 }
 // Gastos de un mes por categoría, igual en Mes y en Análisis: lo pagado con cuenta y las compras con tarjeta del resumen que se paga ese mes.
@@ -1565,7 +1582,7 @@ function aNeutro(m, pid, L){
   // Las notas quedan en cada app. En los pagos, el texto lo pone cada app desde su lado ("Lu me pagó" / "Le pagué a Gonza").
   const base = {fecha:m.fecha, concepto:m.concepto || '', monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda)};
   const rev = m.rechazo ? K : m.objetado ? O : undefined; // quién dijo "no es así"
-  if (m.saldo === pid){ const p = {...base, concepto: m.sinPlata ? (m.concepto || '') : '', tipo:'pago', de: m.tipo === 'ingreso' ? O : K, a: m.tipo === 'ingreso' ? K : O, rev, np: m.sinPlata ? true : undefined,
+  if (m.saldo === pid){ const p = {...base, concepto: m.sinPlata ? (m.concepto || '') : '', tipo:'pago', de: m.tipo === 'ingreso' ? O : K, a: m.tipo === 'ingreso' ? K : O, rev, np: m.sinPlata ? true : undefined, cubre: +m.cubre > 0 ? +m.cubre : undefined,
       medio: m.tipo === 'ingreso' ? (m.cuenta ? 'c:' + m.cuenta : undefined) : (m.medioOtro || undefined)}; // medio: la cuenta de quien recibe
     const e = m.evento && EV(m.evento); if (e && evCompartible(e, pid)){ p.ev = evDocId(e, L); p.fase = 'viaje'; } else if (m.shEv){ p.ev = m.shEv; p.fase = 'viaje'; }
     return p; }
@@ -1623,6 +1640,7 @@ function deNeutro0(d, pid, L, previo){
     if (d.np) return {...base, tipo: recibo ? 'ingreso' : 'gasto', cat: recibo ? 'Ingreso' : (prev.cat || catDefecto()), saldo:pid, sinPlata:true, cuenta:null, tarjeta:null, medioOtro:null,
       concepto: d.concepto || (recibo ? `Deuda de antes con ${nom}` : `Deuda de antes con ${nom}`), estado:'pagado', shEv:null}; // deuda de antes: no mueve plata, no hay cuenta que confirmar
     return {...base, tipo: recibo ? 'ingreso' : 'gasto', cat: recibo ? 'Ingreso' : (prev.cat || catDefecto()), saldo:pid, cuenta: ctaM || prev.cuenta || cuentaDefecto(), tarjeta:null, medioOtro: recibo ? null : (d.medio || null), sinPlata:null,
+      cubre: +d.cubre > 0 ? +d.cubre : null,
       concepto: recibo ? `${nom} me pagó` : `Le pagué a ${nom}`, estado: prev.estado === 'pagado' ? 'pagado' : 'pend', shEv: d.ev || null};
   }
   const yoPague = d.pagador === K, partes = {yo: +(d.partes || {})[K] || 0, [pid]: +(d.partes || {})[otraLetra(K)] || 0};
@@ -2175,6 +2193,7 @@ function render(){
   if (S.view === 'eventos' && $('#chv')) dibujarViaje();
   mostrarElegidos($('#main'));
   if (!MIGINV && puedeMigrar() && Object.values(S.ready).every(Boolean) && CATS().some(c => esInv(c.id))) setTimeout(migrarInversiones, 120);
+  if (!MIGPAG && puedeMigrar() && Object.values(S.ready).every(Boolean) && hayDescontadoConPago()) setTimeout(migrarPagosCubiertos, 150);
   if (!MIGVJ && puedeMigrar() && Object.values(S.ready).every(Boolean) && (S.evs || []).some(e => e.tipo === 'viaje')) setTimeout(migrarViajes, 80);
   if (!S.cfg.migRec && !MIGREC && puedeMigrar() && Object.values(S.ready).every(Boolean) && ((S.cfg.cats || []).some(c => c.id === 'Fijos') || (S.cfg.subs || []).length)) setTimeout(migrarRecurrentes, 50);
   if (lsGet(LS_UNIRSE) && !S.unirseVisto && S.modo === 'local' && Object.values(S.ready).every(Boolean) && !$('#overlay').innerHTML){ S.unirseVisto = true; setTimeout(abrirUnirse, 300); }
@@ -2215,8 +2234,9 @@ function filaMov(x){
   if (m.estado === 'pend' && !paraRevisar(m)) extra.push(vp && vp.cerca ? `<span class="pill ${vp.n < 0 ? 'venc' : 'pend'}">${vp.txt}</span>` : `<span class="pill pend">Pendiente</span>`);
   if (m.evento && EV(m.evento)) extra.push(`<span class="pill ev">${esc(EV(m.evento).nombre)}</span>`);
   if (m.split && (m.split.con || []).length) extra.push(`<span class="pill est">${m.split.modo === 'pedido' ? 'Se lo pedí a ' + esc(nomPer(m.split.pagador)) : pagoOtro(m) ? 'Pagó ' + esc(nomPer(m.split.pagador)) : m.split.modo === 'prestado' ? 'Prestado a ' + esc(nomPer(m.split.con[0])) : 'Dividido con ' + esc(m.split.con.map(nomPer).join(', '))}</span>`);
-  if (m.cargo) extra.push(`<span class="pill est">${m.estado === 'pend' ? (m.tipo === 'ingreso' ? 'Te lo paga ' : 'Se lo pagás a ') : m.compensado && m.enPago ? 'En el pago del ' + diaMes(m.enPago) : m.compensado ? 'Descontado con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${m.compensado && m.enPago ? '' : esc(nomPer(m.cargo))}</span>`);
+  if (m.cargo) extra.push(`<span class="pill est">${m.estado === 'pend' ? (m.tipo === 'ingreso' ? 'Te lo paga ' : 'Se lo pagás a ') : m.enPago ? 'En el pago del ' + diaMes(m.enPago) : m.compensado ? 'Descontado con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${m.compensado && m.enPago ? '' : esc(nomPer(m.cargo))}</span>`);
   if (m.saldo) extra.push(`<span class="pill est">${m.sinPlata ? 'Deuda de antes con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${esc(nomPer(m.saldo))}</span>`);
+  if (m.saldo && +m.cubre > 0) extra.push(`<span class="pill">Total ${esc(fmtM(m))}, incluye ${esc(fmtEn(+m.cubre, m.moneda))} de recurrentes</span>`); // el total es informativo: lo de los recurrentes ya está en ellos
   const pv = m.virtual === 'plant' && S.plant.find(x => x.id === m.pid);
   const meta = [x.ef, m.virtual === 'plant' ? (pv && +pv.vence ? 'vence el ' + pv.vence : 'monto habitual') : m.virtual ? 'este mes' : dia(m.fecha), etiqueta(m), isCard(m) ? '' : medioTxt(m), !esPpal(m.moneda) ? fmtM(m) + (x.cuotas>1?' total':'') : '', m.traslado && +m.traslado.monto ? (m.traslado.monto > 0 ? `pasan ${fmtEn(m.traslado.monto, m.traslado.moneda)} al mes siguiente` : `${fmtEn(-m.traslado.monto, m.traslado.moneda)} a favor para el mes siguiente`) : ''].filter(Boolean).join(' · ');
   return `<div class="row click" ${accionFila(x)}><div class="t">${esc(m.concepto || TIPOS[m.tipo] || '')}${extra.join('')}</div><div class="m">${esc(meta)}</div><div class="a num ${pos?'pos':''}">${pos?'+ ':''}${fmt(x.uyu)}</div></div>`;
@@ -2435,8 +2455,8 @@ function vMovs(){
   // Con una persona: todo lo que cuenta con ella este mes (con tarjeta, en el mes en que se paga; en cuotas, la cuota del mes)
   const conElla = () => movsPersonaMes(pid, mk)
     .map(m => { const n = Math.max(1, m.cuotas|0 || 1), v = enMesPer(m, pid, mk), nom = nomPer(pid);
-      const ef = m.cargo === pid ? (m.compensado && m.enPago ? (m.tipo === 'ingreso' ? `${nom} te lo pagó dentro del pago` : `Se lo pagaste dentro del pago`) : m.compensado ? (m.tipo === 'ingreso' ? `${nom} te lo debe` : `Se lo debés`) : 'A mano') : m.saldo === pid && m.sinPlata ? (m.tipo === 'ingreso' ? 'Le debías de antes' : `${nom} te debía de antes`) : m.saldo === pid ? (m.tipo === 'ingreso' ? `${nom} te pagó` : `Le pagaste`) : Math.abs(v) < 0.5 ? '' : v > 0 ? `${nom} te debe ${fmt(v)}` : `Le debés ${fmt(-v)}`;
-      return {m, uyu: toBase(m) / n, cuota: n > 1 ? difMes(mk, mesPer(m)) + 1 : 0, cuotas: n, ef}; });
+      const ef = m.cargo === pid ? (m.enPago ? (m.tipo === 'ingreso' ? `${nom} te lo pagó dentro del pago` : `Se lo pagaste dentro del pago`) : m.compensado ? (m.tipo === 'ingreso' ? `${nom} te lo debe` : `Se lo debés`) : 'A mano') : m.saldo === pid && m.sinPlata ? (m.tipo === 'ingreso' ? 'Le debías de antes' : `${nom} te debía de antes`) : m.saldo === pid ? (m.tipo === 'ingreso' ? `${nom} te pagó` : `Le pagaste`) : Math.abs(v) < 0.5 ? '' : v > 0 ? `${nom} te debe ${fmt(v)}` : `Le debés ${fmt(-v)}`;
+      return {m, uyu: toBase(m) * factorPago(m) / n, cuota: n > 1 ? difMes(mk, mesPer(m)) + 1 : 0, cuotas: n, ef}; }); // de un pago que cubre recurrentes, solo el resto (el total está en la etiqueta)
   const todos = (pid ? conElla() : itemsDelMes(mk).filter(x => !isCard(x.m)).concat(itemsDelMes(addMes(mk, -1)).filter(x => isCard(x.m))))
     .concat(!pid && (f === 'eventos' || f.startsWith('ev:')) ? S.movs.filter(m => m.viatico && m.estado !== 'omitido' && mesDe(m.fecha) === mk).map(m => ({m, uyu:toBase(m), cuota:0, cuotas:1})) : []); // con viáticos: solo se ven filtrando por viaje
   const items = filtrar(todos.filter(x => x.m.estado !== 'pend'));
@@ -2886,7 +2906,7 @@ function abrirAyuda(){
         <li>Si pagó la otra persona, cada mes aparece en Pendientes <em>Pagarle a…</em> con tu parte; al pagarle, cuenta como tu gasto del mes.</li>
         <li><strong>Se lo presté</strong>: si alguien usa tu tarjeta o tu plata para algo suyo, marcá <em>Compartido</em> → <em>Se lo presté</em>. Sale de tu cuenta o tarjeta, pero esa persona te debe todo (en cuotas, de a una por mes).</li>
         <li>En cuotas: si lo pagó la otra persona (por ejemplo, un pasaje en 5 cuotas con su tarjeta), elegí las cuotas y cada mes se suma una a lo que le debés. Si lo pagaste vos con tu tarjeta en cuotas, la otra persona te debe su parte de a una cuota por mes.</li>
-        <li>En <strong>Movimientos → Personas</strong> ves todos los gastos con esa persona y cuánto te debe o le debés. Con <em>Me pagó</em> o <em>Le pagué</em> registrás cuando saldan. Al registrar el pago, lo pendiente de ese mes que ese pago cubre (por ejemplo, su parte de algo que te paga todos los meses) queda saldado solo. Si paga menos del total, se saldan los que alcancen y el resto sigue pendiente. Lo pagado con tarjeta no cambia: se paga con el resumen.</li>
+        <li>En <strong>Movimientos → Personas</strong> ves todos los gastos con esa persona y cuánto te debe o le debés. Con <em>Me pagó</em> o <em>Le pagué</em> registrás cuando saldan. Al registrar el pago, lo pendiente de ese mes que ese pago cubre (por ejemplo, su parte de algo que te paga todos los meses, como el alquiler) queda cobrado o pagado solo, con su plata y su categoría; el total del pago queda como dato. Si paga menos del total, se saldan los que alcancen y el resto sigue pendiente. Lo pagado con tarjeta no cambia: se paga con el resumen.</li>
         <li>Al cargar algo con otra persona, tildá <strong>Con otra persona</strong> y elegí <strong>¿Qué pasó?</strong>: pagaste vos o pagó la otra persona, si es de los dos o de uno solo, o si le diste plata. Abajo aparece una frase con lo que va a pasar; si no es lo que pasó, cambialo antes de guardar. Si pagó la otra persona, podés elegir con cuál de sus cuentas o tarjetas (se comparten solo los nombres).</li>
         <li>Lo que carga la otra persona y toca tu plata aparece en Mes, en <strong>Para revisar</strong>, y no cuenta hasta que lo confirmes. <em>Editar</em> lo corrige; <em>No es así</em> se lo devuelve para que lo arregle. Si ya tenías cargado algo parecido, te pregunta si es el mismo, para no contarlo dos veces.</li></ul></div>
       <div><h4>Pagar menos o más que el resumen</h4><ul>
@@ -3014,11 +3034,13 @@ function abrirHoja(re){
     ${F.tipo === 'gasto' && !F.plRef && !F.cargo ? bloqueViaje() : ''}
     ${F.tipo === 'gasto' && PERS().length && !F.plRef && !F.cargo ? bloqueDividir() : checkInv() ? `<div class="checks">${checkInv()}</div>` : ''}
     ${F.tipo === 'gasto' && F.cargo && PER(F.cargo) ? (() => { const tedebe = balanceMes(F.cargo, mesDe(F.fecha)) - (F.id ? enMesPer(S.movs.find(m => m.id === F.id), F.cargo, mesDe(F.fecha)) : 0), nom = esc(nomPer(F.cargo));
+      if (!F.compensado) return `<p class="note" style="margin:0">Se lo pagás a ${nom}: aparece en sus movimientos. Si lo saldan con un pago de los dos, al cargar el pago queda pagado solo.</p>`;
       return `<p class="note" style="margin:0">Se lo pagás a ${nom}: aparece en sus movimientos.</p>${F.tarjeta ? '' : `<label class="check"><input type="checkbox" id="f-compensa" ${F.compensado ? 'checked' : ''}> No se lo pagué: lo descuento de lo que me debe ${nom}${tedebe >= 1 ? ` (este mes te debe ${fmt(tedebe)})` : ''}</label>
       <p class="note" style="margin:-4px 0 0">${F.compensado ? `No sale plata de tu cuenta: baja lo que ${nom} te debe${tedebe < (parseNum(F.montoTxt) || 0) * tasaDe(F.moneda) - 1 ? ' y la diferencia queda como que le debés' : ''}.` : `Se lo pagaste: sale de tu cuenta y quedan a mano por este monto.`}</p>`}`; })() : ''}
     ${F.tipo === 'ingreso' && PERS().length && !F.plantilla && !F.plRef ? `<div class="field"><span class="label">¿De quién lo recibís?</span>${chipsDe('f', 'perIng', [['', 'De nadie en particular']].concat(PERS().map(x => [x.id, x.nombre])), F.saldo || F.cargo || '')}</div>
       ${F.saldo || F.cargo ? `<div class="field"><span class="label">¿Qué es?</span>${seg('f', 'perModo', [['saldo', 'Me devuelve lo que me debe'], ['cargo', 'Su parte de algo']], F.cargo ? 'cargo' : 'saldo')}</div>` : ''}` : ''}
     ${F.tipo === 'ingreso' && F.cargo && PER(F.cargo) ? (() => { const deb = -(balanceMes(F.cargo, mesDe(F.fecha)) - (F.id ? enMesPer(S.movs.find(m => m.id === F.id), F.cargo, mesDe(F.fecha)) : 0)), nom = esc(nomPer(F.cargo));
+      if (!F.compensado) return `<p class="note" style="margin:0">Te lo paga ${nom}. Si lo saldan con un pago de los dos, al cargar el pago queda cobrado solo.</p>`;
       return `<label class="check"><input type="checkbox" id="f-compensa" ${F.compensado ? 'checked' : ''}> ${nom} no me lo pagó: lo descuento de lo que le debo${deb >= 1 ? ` (este mes le debés ${fmt(deb)})` : ''}</label>
       <p class="note" style="margin:-4px 0 0">${F.compensado ? `No entra plata a tu cuenta: baja lo que le debés a ${nom}${deb >= 1 && deb < (parseNum(F.montoTxt) || 0) * tasaDe(F.moneda) - 1 ? ' y la diferencia queda como que te debe' : ''}.` : `Te lo pagó: entra a tu cuenta y queda a mano con ${nom} por este monto.`}</p>`; })() : ''}
     ${F.saldo ? `<p class="note" style="margin:0">Cuenta para saldar con ${esc(nomPer(F.saldo))}: ${F.tipo === 'ingreso' ? 'entra a tu cuenta y baja lo que te debe' : 'baja lo que le debés'}.${!F.id ? (c => c.length ? ` Al guardar quedan saldados los pendientes de ${nombreMes(mesDe(F.fecha) || S.mes).toLowerCase()} que cubre: ${c.map(x => esc(x.nombre)).join(', ')}${c.length > 1 ? ' (si paga menos del total, los que alcancen)' : ''}. Lo de tarjeta no: se paga con el resumen.` : '')(cubreConPago(F.saldo, mesDe(F.fecha) || S.mes, F.tipo)) : ''}</p>` : ''}
@@ -3174,7 +3196,8 @@ async function enviarForm(){
   data.medioOtro = F.tipo === 'gasto' && (pagoOtro(F) || (F.saldo && !F.split)) && F.medioOtro ? F.medioOtro : null; // con qué pagó la otra persona, o en qué cuenta suya entra
   data.sinPlata = F.saldo && !F.split && F.sinPlata ? true : null; if (data.sinPlata){ data.cuenta = null; data.tarjeta = null; data.medioOtro = null; } // deuda de antes: sin cuenta
   data.saldaMes = F.tipo === 'gasto' && F.split && !F.tarjeta && (F.cuotas|0) <= 1 && F.saldaMes ? true : null; // si no, entra en la cuenta del mes siguiente
-  if (prev && prev.deOtro) data.deOtro = prev.deOtro; // al guardar queda revisado: sale de "Para revisar" si ya no está pendiente
+  if (prev && prev.deOtro) data.deOtro = prev.deOtro;
+  if (prev && prev.saldo && data.saldo && +prev.cubre > 0) data.cubre = +prev.cubre; // al guardar queda revisado: sale de "Para revisar" si ya no está pendiente
   if (F.tipo === 'gasto' && F.sumaInv && !F.saldo) data.sumaInv = true; else if (prev && prev.sumaInv) data.sumaInv = null;
   if (F.tipo === 'ingreso' && F.extra && !F.saldo && !F.cargo) data.extra = true; else if (prev && prev.extra) data.extra = null; // no se repite: Análisis lo muestra aparte
   if (F.tipo === 'gasto' && pagoOtro(F) && F.cuotas > 1 && F.inicioCuotas && F.inicioCuotas !== mesDe(F.fecha)) data.inicioCuotas = F.inicioCuotas;
@@ -3198,9 +3221,10 @@ async function enviarForm(){
   if (prev && prev.sh){ data.sh = prev.sh; if (prev.shCat && data.cat === prev.cat) data.shCat = prev.shCat; if (prev.shMon && data.moneda === prev.moneda) data.shMon = prev.shMon; if (prev.shEv && !data.evento){ data.shEv = prev.shEv; data.shFase = prev.shFase; } } // sigue vinculado al archivo compartido
   const cubrir = !F.id && data.saldo && !data.sinPlata && data.estado === 'pagado' && (data.tipo === 'ingreso' || data.tipo === 'gasto')
     ? (() => { const b = balanceMes(data.saldo, mkF); return elegirCubiertos(data.saldo, mkF, data.tipo, toBase(data), data.tipo === 'ingreso' ? b : -b); })() : [];
+  if (cubrir.length) data.cubre = cubreDe(cubrir, data); // el total del pago queda informativo: lo cubierto entra como esos recurrentes
   const ok = await guardar(F.id, data);
   if (!ok) return;
-  if (cubrir.length){ await saldarCubiertos(cubrir, mkF, data.fecha); cerrar(); toast(`Pago guardado · ${txtCubiertos(cubrir)}`); return; }
+  if (cubrir.length){ await saldarCubiertos(cubrir, mkF, data.fecha, data.cuenta); cerrar(); toast(`Pago guardado · ${txtCubiertos(cubrir)}`); return; }
   if (conDesc && data.estado === 'pagado') await asegurarDescuentos(F.ingDesc, mkF, data.fecha, data.concepto, data.cuenta);
   if (pendPago){ // adelanto o pago parcial: baja lo pendiente de esa tarjeta
     const resto = Math.round((pendPago.monto - monto) * 100) / 100;
@@ -3422,12 +3446,14 @@ function elegirCubiertos(pid, mk, tipo, valor, debe){
 }
 // Lo pendiente que un pago salda: queda registrado como pagado, descontado del saldo (la plata ya entró o salió con el pago)
 const diaMes = f => f ? `${+f.slice(8, 10)}/${+f.slice(5, 7)}` : '';
-async function saldarCubiertos(cubrir, mk, fechaPago){
+async function saldarCubiertos(cubrir, mk, fechaPago, cuentaPago){
   for (const c of cubrir){
-    try { if (c.m) await S.db.collection(COL.movs).doc(c.m.id).update({estado:'pagado', compensado:true, enPago: fechaPago || null}); else await guardar(null, {...movDesdePlant(c.p, 'pagado', mk), compensado:true, enPago: fechaPago || null}); }
+    try { const cta = cuentaPago && CTA(cuentaPago) ? {cuenta:cuentaPago, tarjeta:null} : {}; // cobrado o pagado como siempre, con la plata en la cuenta del pago
+      if (c.m) await S.db.collection(COL.movs).doc(c.m.id).update({estado:'pagado', compensado:false, enPago: fechaPago || null, ...cta}); else await guardar(null, {...movDesdePlant(c.p, 'pagado', mk), compensado:false, enPago: fechaPago || null, ...cta}); }
     catch(e){ registrarError('Saldar pendientes con el pago', e, 'No se pudo marcar ' + c.nombre); }
   }
 }
+const cubreDe = (c, m) => Math.round(c.reduce((a, x) => a + x.v, 0) / ((esPpal(m.moneda) ? 1 : (m.tasa || tasaDe(m.moneda))) || 1) * 100) / 100; // lo cubierto, en la moneda del pago
 const txtCubiertos = c => c.length === 1 ? c[0].nombre + ' quedó saldado' : c.length + ' pendientes quedaron saldados: ' + c.map(x => x.nombre).join(', ');
 function movDesdePlant(p, estado, mk){
   mk = mk || S.mes;
@@ -4265,8 +4291,8 @@ document.addEventListener('click', async ev => {
       const doc = S.db.collection(COL.movs).doc(m.id);
       if (a === 'revok'){ const mk = mesDe(m.fecha), b = m.saldo ? balanceMes(m.saldo, mk) : 0;
         const cubrir = m.saldo && (m.tipo === 'ingreso' || m.tipo === 'gasto') ? elegirCubiertos(m.saldo, mk, m.tipo, toBase(m), m.tipo === 'ingreso' ? b : -b) : []; // un pago entre ustedes: salda lo que cubre, igual que si lo cargaras vos
-        await doc.update({estado:'pagado', ...(m.tarjeta && !m.mesResumen ? {mesResumen: mesResumen({...m, mesResumen:null})} : {})});
-        if (cubrir.length) await saldarCubiertos(cubrir, mk, m.fecha);
+        await doc.update({estado:'pagado', ...(m.tarjeta && !m.mesResumen ? {mesResumen: mesResumen({...m, mesResumen:null})} : {}), ...(cubrir.length ? {cubre: cubreDe(cubrir, m)} : {})});
+        if (cubrir.length) await saldarCubiertos(cubrir, mk, m.fecha, m.cuenta);
         toast(`${m.concepto || 'Movimiento'}: confirmado${cubrir.length ? ' · ' + txtCubiertos(cubrir) : ''}`); }
       else if (a === 'revno'){ await doc.update({rechazo:true, estado:'omitido'}); toast(`Listo: no cuenta, y ${nom} lo va a ver para corregirlo`); }
       else if (a === 'revkeep'){ await doc.update({objetado:null}); toast(`${nom} lo vuelve a ver para confirmarlo`); }
