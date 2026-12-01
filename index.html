@@ -150,7 +150,7 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 .neg{color:var(--ink)} .pos{color:var(--good)}
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:1px}
 .pill.pend{background:var(--pend-soft);color:var(--pend)}
-.nw{white-space:nowrap} .desmon{margin:-6px 0 8px;text-align:right;font-size:12px;color:var(--muted)}
+.nw{white-space:nowrap} .arrnota{display:block;font-size:12px;color:var(--muted);margin-top:2px} .desmon{margin:-6px 0 8px;text-align:right;font-size:12px;color:var(--muted)}
 .vt{color:var(--pend);font-weight:600} .vt.bad{color:var(--bad)}
 .pill.venc{background:var(--bad-soft);color:var(--bad)}
 .field.vence{display:grid;grid-template-columns:auto 64px 1fr;align-items:center;gap:4px 10px}
@@ -974,6 +974,17 @@ function cajaHoy(mk){
   return r;
 }
 // Plata del día a día del mes en moneda principal, con la cotización guardada en cada movimiento (igual que "Te queda a fin de mes")
+// Lo que sobra en el día a día pasa al mes siguiente. cierreDia: saldo real de las cuentas del día a día al cerrar el mes (en moneda principal).
+// arrastreDia: con cuánto arranca el mes (lo que sobró el anterior; para meses que todavía no cerraron, lo que se espera que sobre).
+// null antes de la fecha de los saldos iniciales: ahí no hay saldos para arrastrar.
+function cierreDia(mk){ const sd = saldos(`${mk}-31`).por; let t = 0; for (const c of cuentasDia()) for (const [k, v] of Object.entries(sd[c.id] || {})) t += v * tasaDe(k); return t; }
+function arrastreDia(mk){
+  const desde = S.cfg.fechaSaldos || `${inicio()}-01`, dm = desde.slice(0, 7);
+  if (mk < inicio() || mk < dm || (mk === dm && desde.slice(8) !== '01')) return null;
+  const prev = addMes(mk, -1);
+  if (prev < hoyMes()) return cierreDia(prev);
+  return (arrastreDia(prev) || 0) + resumen(prev).saldoFin;
+}
 function cajaBase(mk){
   let t = 0;
   for (const x of itemsDelMes(mk)){ const m = x.m; if (m.estado !== 'pagado' || isCard(m)) continue; const b = toBase(m); for (const e of efectos0(m)) if (e.c && e.c !== 'ext' && esDia(e.c) && CTA(e.c)) t += e.v < 0 ? -b : b; }
@@ -2171,7 +2182,11 @@ function vInicio(){
   const listaTj = [...new Set(S.cfg.tarjetas.map(t => t.id).concat(Object.keys(porTarjeta)))];
   const totCuotas = Object.values(porTarjeta).reduce((a,t)=>a+t.cuotas,0), totCompras = Object.values(porTarjeta).reduce((a,t)=>a+t.compras,0);
   const cj = cajaHoy(mk), monCj = Object.keys(cj).filter(k => Math.abs(cj[k]) > 0.004);
-  const totCj = mk < inicio() ? Object.entries(cj).reduce((a,[k,v]) => a + v * tasaDe(k), 0) : cajaBase(mk);
+  const arr = arrastreDia(mk), cerrado = arr !== null && mk < hoyMes(), mesAnt = MESES[+addMes(mk, -1).slice(5) - 1].toLowerCase();
+  const cierre = cerrado ? cierreDia(mk) : 0;
+  const totCj = mk < inicio() ? Object.entries(cj).reduce((a,[k,v]) => a + v * tasaDe(k), 0) : cerrado ? cierre : cajaBase(mk) + (arr || 0);
+  const disp = cerrado ? cierre : r.saldoFin + (arr || 0); // lo que te queda (o te sobró, si el mes ya cerró), con lo que venía del mes anterior
+  const notaArr = cerrado ? `Pasó a ${MESES[+addMes(mk, 1).slice(5) - 1].toLowerCase()}${Math.abs(arr) >= 1 ? ` · venías con ${fmt(arr)} de ${mesAnt}` : ''}` : arr !== null && Math.abs(arr) >= 1 ? `Incluye ${fmt(arr)} que ${arr > 0 ? 'sobró' : 'faltó'} en ${mesAnt}${mk > hoyMes() ? ' (estimado)' : ''}` : '';
   const mesSig = MESES[+addMes(mk,1).slice(5)-1].toLowerCase();
   const pagoPend = pend.filter(p => p.kind === 'est' || (p.kind === 'mov' && p.m.tipo === 'pago')).reduce((a,p)=>a+p.uyu,0);
   const hayCambio = cuentasDia().some(c => c.monedas.length > 1);
@@ -2186,9 +2201,10 @@ function vInicio(){
   <div class="top sticky">${monthNav()}</div>
   ${bienvenida()}
   <section class="panel hero">
-    <span class="label">Te queda a fin de mes</span>
-    <span class="big num">${fmt(r.saldoFin)}</span>
-    ${barraSemanas(mk, r.saldoFin)}
+    <span class="label">${cerrado ? `Te sobró al cerrar ${MESES[+mk.slice(5) - 1].toLowerCase()}` : 'Te queda a fin de mes'}</span>
+    <span class="big num">${fmt(disp)}</span>
+    ${notaArr ? `<span class="arrnota">${notaArr}</span>` : ''}
+    ${barraSemanas(mk, disp)}
     <div class="hoy num"><span class="label">Sin contar pendientes</span><span class="hv">${fmt(totCj)}</span>
       ${mk >= inicio() ? (() => { // lo que hay hoy en cada cuenta del día a día, en cada moneda (al cierre, si es un mes pasado)
         const sd = saldos(mk === hoyMes() ? hoy() : `${mk}-31`).por;
@@ -2775,7 +2791,7 @@ function abrirAyuda(){
         <li><em>Ingreso extra</em> (en un ingreso): aguinaldo, bono, venta. Análisis lo muestra aparte para que no infle el ingreso habitual.</li></ul></div>
       <div><h4>3. Cada mes</h4><ul>
         <li>En <strong>Pendientes</strong> aparecen tus gastos recurrentes y el pago estimado de cada tarjeta. Tocá <em>Pagado</em> si fue el monto habitual, o tocá el nombre para poner el monto real. <em>Omitir</em> lo saca solo de este mes.</li>
-        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente.</li></ul></div>
+        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Para meses que todavía no cerraron, usa lo que se espera que sobre.</li></ul></div>
       <div><h4>Gastos compartidos</h4><ul>
         <li>En <strong>Ajustes → Personas</strong> agregás con quién compartís gastos. Al cargar un gasto, marcá <em>Compartido</em>, tocá su nombre, elegí quién pagó y qué parte paga cada uno (por defecto, mitad y mitad).</li>
         <li>Si pagaste vos, el gasto sale entero de tu cuenta y la otra persona te debe su parte. Si pagó la otra persona, no toca tus cuentas y le debés la tuya.</li>
