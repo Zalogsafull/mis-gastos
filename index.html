@@ -812,11 +812,16 @@ function fraseMov(m, v){
     return m.tipo === 'ingreso' ? `${n} te pagó ${q}: entran ${fmt(v)}${med ? ` en ${med}` : ''}.` : `Le pagaste ${q} a ${n}: salen ${fmt(v)}${med ? ` de ${med}` : ''}.`; }
   const sp = m.split; if (!sp || !(sp.con || []).length) return '';
   const pa = sp.partes || {}, pag = sp.pagador || 'yo', dos = sp.con.length > 1 ? 'Es compartido' : 'Es de los dos';
+  const mc = m.fecha && (m.cuotas|0) <= 1 && !m.inicioCuotas && !m.tarjeta && !(m.medioOtro && m.medioOtro[0] === 't') ? (m.saldaMes ? mesDe(m.fecha) : addMes(mesDe(m.fecha), 1)) : null;
+  const cuando = mc ? ` Entra en la cuenta de ${MESES[+mc.slice(5) - 1].toLowerCase()}.` : '';
+  return fraseSplit() + cuando;
+  function fraseSplit(){
   if (pag === 'yo'){ const q = `Pagaste ${fmt(v)}${med ? ` con ${med}` : ''}${cu}.`;
     if (sp.modo === 'prestado') return `${q} Es todo de ${nomPer(sp.con[0])}: te lo devuelve.`;
     return `${q} ${dos}: ${sp.con.map(id => `${nomPer(id)} te debe ${fmt(v * (+pa[id] || 0) / 100)}`).join(', ')}.`; }
   const mo = nomMedioDe(pag, m.medioOtro), q = `${nomPer(pag)} pagó ${fmt(v)}${mo ? ` con su ${mo}` : ''}${cu}.`;
   return sp.modo === 'pedido' ? `${q} Es todo tuyo: le debés ${fmt(v)}.` : `${q} ${dos}: le debés ${fmt(v * (+pa.yo || 0) / 100)}.`;
+  }
 }
 // Un movimiento tuyo que parece el mismo que cargó la otra persona (mismo monto, fechas cercanas)
 function dupDe(m){ if (!m || m.tipo !== 'gasto') return null; const v = toBase(m), dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
@@ -870,20 +875,10 @@ function devengado(m, hasta, real){
 }
 const conPersona = (m, pid) => !!m && m.estado !== 'omitido' && (m.saldo === pid || m.cargo === pid || !!(m.split && (m.split.con || []).includes(pid)));
 function efectoPersona(m, pid, hasta){ return enViajeM(m) ? 0 : efectoPersona0(m, pid, hasta); } // lo del viaje se salda dentro del viaje
-// Como con la tarjeta: un gasto compartido de un pago (sin cuotas) que queda después del último pago entre ustedes en un mes ya cerrado
-// se cuenta en la cuenta del mes siguiente (lo de noviembre que no entró en el pago de noviembre se salda en diciembre).
-let _ultPago = {movs:null, m:new Map()};
-function ultimoPagoPer(pid, mk){
-  if (_ultPago.movs !== S.movs) _ultPago = {movs:S.movs, m:new Map()};
-  const k = pid + '|' + mk; if (_ultPago.m.has(k)) return _ultPago.m.get(k);
-  const f = S.movs.filter(m => m.saldo === pid && m.estado === 'pagado' && mesDe(m.fecha) === mk).map(m => m.fecha).sort().pop() || '';
-  _ultPago.m.set(k, f); return f;
-}
-function mesPerP(m, pid){
-  const bm = mesPer(m);
-  if ((m.cuotas|0) > 1 || m.inicioCuotas || isCard(m) || bm >= hoyMes() || bm < inicio() || !m.fecha) return bm;
-  return m.fecha > ultimoPagoPer(pid, bm) ? addMes(bm, 1) : bm;
-}
+// Como con la tarjeta: un gasto compartido de un solo pago entra en la cuenta con la persona del mes siguiente,
+// salvo que lo marques "ya se saldó este mes" (saldaMes). Las cuotas, las compras con tarjeta y lo de antes de usar la app siguen su mes.
+const vaAlMesSig = m => !!m && (m.cuotas|0) <= 1 && !m.inicioCuotas && !isCard(m) && !m.saldaMes && !(m.medioOtro && m.medioOtro[0] === 't'); // con la tarjeta del otro: va con su resumen
+function mesPerP(m, pid){ const bm = mesPer(m); return vaAlMesSig(m) && m.fecha && bm >= inicio() ? addMes(bm, 1) : bm; }
 function efectoPersona0(m, pid, hasta){
   if (!m || m.estado === 'omitido') return 0;
   // Ingreso que te paga una persona (ej. su parte del alquiler): si te lo pagó, queda a mano; si lo descontaste de lo que le debés, te lo debe
@@ -1571,7 +1566,7 @@ function aNeutro(m, pid, L){
     const e = m.evento && EV(m.evento); if (e && evCompartible(e, pid)){ p.ev = evDocId(e, L); p.fase = 'viaje'; } else if (m.shEv){ p.ev = m.shEv; p.fase = 'viaje'; }
     return p; }
   const sp = m.split, pa = sp.partes || {};
-  const g = {...base, tipo:'gasto', cat: m.shCat || m.cat, cuotas: Math.max(1, m.cuotas|0 || 1), mes: mesPer(m), pagador: sp.pagador === pid ? O : K, partes: {[K]: +pa.yo || 0, [O]: +pa[pid] || 0}, rev,
+  const g = {...base, tipo:'gasto', cat: m.shCat || m.cat, cuotas: Math.max(1, m.cuotas|0 || 1), mes: mesPer(m), pagador: sp.pagador === pid ? O : K, partes: {[K]: +pa.yo || 0, [O]: +pa[pid] || 0}, rev, sm: m.saldaMes ? true : undefined, tj: isCard(m) ? true : undefined,
     medio: sp.pagador === pid ? (m.medioOtro || undefined) : m.viatico ? undefined : m.tarjeta ? 't:' + m.tarjeta : m.cuenta ? 'c:' + m.cuenta : undefined}; // medio: con qué pagó quien pagó
   const e = m.evento && EV(m.evento); if (e && evCompartible(e, pid)){ g.ev = evDocId(e, L); g.fase = m.fase || 'viaje'; if (m.viatico) g.pozo = true; }
   else if (m.shEv){ g.ev = m.shEv; g.fase = m.shFase || 'viaje'; } // viaje que todavía no está en esta app: se devuelve tal cual
@@ -1628,6 +1623,7 @@ function deNeutro0(d, pid, L, previo){
   const modo = !yoPague && partes.yo >= 99.99 ? 'pedido' : yoPague && partes[pid] >= 99.99 ? 'prestado' : null;
   const m = {...base, tipo:'gasto', cat: CAT(d.cat) ? d.cat : (prev.cat || catDefecto()), shCat: CAT(d.cat) ? undefined : d.cat, cuotas: Math.max(1, d.cuotas|0 || 1), split:{con:[pid], pagador: yoPague ? 'yo' : pid, partes}};
   if (modo) m.split.modo = modo;
+  m.saldaMes = d.sm ? true : null; // "ya se saldó este mes": lo marcó cualquiera de los dos
   const ev = d.ev && (S.evs || []).find(e => evCompartible(e, pid) && evDocId(e, L) === d.ev);
   m.evento = ev ? ev.id : null; m.fase = ev ? (d.fase || 'viaje') : null; m.shEv = !ev && d.ev ? d.ev : null; m.shFase = !ev && d.ev ? (d.fase || 'viaje') : null;
   if (ev && m.fase === 'viaje' && d.pozo){ m.viatico = true; m.cuenta = null; m.tarjeta = null; m.estado = 'pagado'; } // pagado con los viáticos (son de los dos)
@@ -1637,7 +1633,7 @@ function deNeutro0(d, pid, L, previo){
     if (d.medio && prev.estado !== 'pagado'){ const id = d.medio.slice(2); // eligió con qué pagaste
       if (d.medio[0] === 't' && TJ(id)){ m.tarjeta = id; const cp = TJ(id).cuentaPago; m.cuenta = cp && CTA(cp) ? cp : m.cuenta; m.mesResumen = mesResumen({...m, mesResumen:null}); }
       else if (d.medio[0] === 'c' && CTA(id)){ m.cuenta = id; m.tarjeta = null; m.mesResumen = null; } } }
-  else { m.cuenta = null; m.tarjeta = null; m.estado = 'pagado'; m.medioOtro = d.medio || null; if (d.mes) m.inicioCuotas = d.mes; }
+  else { m.cuenta = null; m.tarjeta = null; m.estado = 'pagado'; m.medioOtro = d.medio || null; m.inicioCuotas = d.mes && ((d.cuotas|0) > 1 || d.tj) ? d.mes : null; } // en cuotas o con tarjeta: el mes en que se paga; si no, como cualquier gasto compartido
   return m;
 }
 // Picker de Google: la otra persona elige el archivo una vez y desde ahí su app lo puede leer
@@ -2466,7 +2462,7 @@ function vMovs(){
   <section class="panel">${pend.length ? `<h2>Registrados${pid ? '' : ` <span class="num">neto ${fmt(tot)}</span>`}</h2>${pid ? '' : desMon(totMon)}` : ''}
     ${items.length ? tabla(items) : `<p class="empty">${pend.length ? 'Todavía no hay nada registrado con este filtro.' : 'No hay movimientos con este filtro.'}</p>`}
   </section>
-  <p class="note">${pid ? `Al lado de los botones, lo que queda entre ustedes este mes: lo que ${nomP} te debe menos lo que le debés, incluidos los recurrentes con ${nomP} que todavía no marcaste. Como con la tarjeta, lo compartido de un mes que queda después del último pago entre ustedes se cuenta en el mes siguiente; y si algo queda sin saldar, también pasa al siguiente.` : 'Tocá un pendiente para registrarlo con el monto real. Las compras con tarjeta aparecen en el mes en que se pagan, con una cuota por mes.'}</p>`;
+  <p class="note">${pid ? `Al lado de los botones, lo que queda entre ustedes este mes: lo que ${nomP} te debe menos lo que le debés, incluidos los recurrentes con ${nomP} que todavía no marcaste. Como con la tarjeta, lo compartido de un mes entra en la cuenta del mes siguiente, salvo que lo marques <em>Ya se saldó este mes</em>. Lo que queda sin saldar cuando termina un mes también pasa al siguiente.` : 'Tocá un pendiente para registrarlo con el monto real. Las compras con tarjeta aparecen en el mes en que se pagan, con una cuota por mes.'}</p>`;
 }
 
 function vCuentas(){
@@ -3068,6 +3064,7 @@ function bloqueDividir(){
     h += `<div class="field"><span class="label">¿Quién pagó?</span>${chipsDe('f', 'pagador', [['yo', 'Yo']].concat(con.map(id => [id, nomPer(id)])), sp.pagador || 'yo')}</div>
       <div class="field"><span class="label">Parte de cada uno (%)</span><div class="ini">${[['yo','Yo']].concat(con.map(id => [id, nomPer(id)])).map(([id, nn]) => `<div class="field"><label for="f-pt-${id}">${esc(nn)}</label><input class="inp" id="f-pt-${id}" data-parte="${id}" inputmode="decimal" value="${esc(dec(sp.partes[id] ?? 0))}"></div>`).join('')}</div></div>`;
   }
+  if (sp && con.length && !F.tarjeta && (F.cuotas|0) <= 1 && !enViajeF()) h += `<label class="check"><input type="checkbox" id="f-saldames" ${F.saldaMes ? 'checked' : ''}> Ya se saldó este mes</label>`;
   if (sp && con.length) h += `<p class="note num" id="f-split" style="margin:0"></p>`;
   else if (!con.length) h += `<p class="note" style="margin:0">Elegí con quién.</p>`;
   return h + '</div>';
@@ -3167,6 +3164,7 @@ async function enviarForm(){
   }
   if (F.saldo) data.saldo = F.saldo;
   data.medioOtro = F.tipo === 'gasto' && (pagoOtro(F) || (F.saldo && !F.split)) && F.medioOtro ? F.medioOtro : null; // con qué pagó la otra persona, o en qué cuenta suya entra
+  data.saldaMes = F.tipo === 'gasto' && F.split && !F.tarjeta && (F.cuotas|0) <= 1 && F.saldaMes ? true : null; // si no, entra en la cuenta del mes siguiente
   if (prev && prev.deOtro) data.deOtro = prev.deOtro; // al guardar queda revisado: sale de "Para revisar" si ya no está pendiente
   if (F.tipo === 'gasto' && F.sumaInv && !F.saldo) data.sumaInv = true; else if (prev && prev.sumaInv) data.sumaInv = null;
   if (F.tipo === 'ingreso' && F.extra && !F.saldo && !F.cargo) data.extra = true; else if (prev && prev.extra) data.extra = null; // no se repite: Análisis lo muestra aparte
@@ -4342,6 +4340,7 @@ document.addEventListener('change', ev => {
     const sel = rgBuscar().filter(x => !RG.fuera.has(x.k)), tot = sel.reduce((a, x) => a + x.uyu, 0), sp = $('#rgsheet .actions .note'), b = $('[data-act="rgok"]');
     if (sp) sp.textContent = `${sel.length} ${sel.length === 1 ? 'gasto' : 'gastos'} · ${fmt(tot)}`; if (b) b.disabled = !sel.length; return; }
   if (ev.target.id === 'f-compensa' && F){ leerForm(); abrirHoja(true); return; }
+  if (ev.target.id === 'f-saldames' && F){ leerForm(); F.saldaMes = ev.target.checked; abrirHoja(true); return; }
   if (ev.target.id === 'f-comp' && F){
     leerForm();
     if (ev.target.checked){ F.splitOpen = true; F.splitModo = F.splitModo || 'div'; if (PERS().length === 1){ F.split = {con:[PERS()[0].id], pagador:'yo', partes:{}, modo:F.splitModo}; partesIguales(); } }
