@@ -861,17 +861,18 @@ async function migrarInversiones(){
 async function migrarPagosCubiertos(){
   if (MIGPAG) return; MIGPAG = true;
   try {
-    for (const pg of S.movs.filter(m => m.saldo && m.estado === 'pagado' && !m.sinPlata && !(+m.cubre > 0) && (m.tipo === 'ingreso' || m.tipo === 'gasto'))){
-      const mk = mesDe(pg.fecha), its = S.movs.filter(m => m.cargo === pg.saldo && m.compensado && m.estado === 'pagado' && m.tipo === pg.tipo && mesDe(m.fecha) === mk);
-      let resto = toBase(pg), usados = []; for (const m of its) if (toBase(m) <= resto + 1){ usados.push(m); resto -= toBase(m); }
+    for (const pg of S.movs.filter(m => m.saldo && m.estado === 'pagado' && !m.sinPlata && (m.tipo === 'ingreso' || m.tipo === 'gasto'))){
+      const ya = +pg.cubre > 0; // el pago ya dice cuánto cubre (lo marcó la otra app): solo falta pasar esos recurrentes a pagados
+      const mk = mesDe(pg.fecha), its = S.movs.filter(m => m.cargo === pg.saldo && m.tipo === pg.tipo && mesDe(m.fecha) === mk && m.estado !== 'omitido' && !(m.enPago && !m.compensado && m.estado === 'pagado')
+        && (m.compensado ? true : ya && m.estado === 'pend')); // el pago ya dice cuánto cubre (lo marcó la otra app): solo falta pasar esos recurrentes a pagados
+      let resto = ya ? (+pg.cubre) * ((esPpal(pg.moneda) ? 1 : (pg.tasa || tasaDe(pg.moneda))) || 1) : toBase(pg), usados = []; for (const m of its) if (toBase(m) <= resto + 1){ usados.push(m); resto -= toBase(m); }
       if (!usados.length) continue;
-      const cubre = cubreDe(usados.map(m => ({v: toBase(m)})), pg);
-      for (const m of usados) await S.db.collection(COL.movs).doc(m.id).update({compensado:false, enPago: pg.fecha, ...(pg.cuenta && CTA(pg.cuenta) ? {cuenta: pg.cuenta, tarjeta:null} : {})});
-      await S.db.collection(COL.movs).doc(pg.id).update({cubre});
+      for (const m of usados) await S.db.collection(COL.movs).doc(m.id).update({estado:'pagado', compensado:false, enPago: pg.fecha, ...(pg.cuenta && CTA(pg.cuenta) ? {cuenta: pg.cuenta, tarjeta:null} : {})});
+      if (!ya) await S.db.collection(COL.movs).doc(pg.id).update({cubre: cubreDe(usados.map(m => ({v: toBase(m)})), pg)});
     }
   } catch(e){ registrarError('Pasar lo descontado a cobrado', e); }
 }
-const hayDescontadoConPago = () => S.movs.some(m => m.cargo && m.compensado && m.estado === 'pagado' && S.movs.some(pg => pg.saldo === m.cargo && pg.estado === 'pagado' && !pg.sinPlata && !(+pg.cubre > 0) && pg.tipo === m.tipo && mesDe(pg.fecha) === mesDe(m.fecha)));
+const hayDescontadoConPago = () => S.movs.some(m => m.cargo && m.estado !== 'omitido' && (m.compensado || m.estado === 'pend') && S.movs.some(pg => pg.saldo === m.cargo && pg.estado === 'pagado' && !pg.sinPlata && pg.tipo === m.tipo && mesDe(pg.fecha) === mesDe(m.fecha) && (m.compensado || +pg.cubre > 0)));
 async function migrarViajes(){
   if (MIGVJ) return; MIGVJ = true;
   try {
@@ -968,11 +969,11 @@ function balanceMesMonSolo(pid, mk){ mk = mk || hoyMes(); const t = {};
 const balanceMesSolo = (pid, mk) => { mk = mk || hoyMes(); return balancePersona(pid, mk) - balancePersona(pid, addMes(mk, -1)) + obligaciones(pid, mk).reduce((a, o) => a + o.v, 0); };
 // Lo que queda sin saldar con una persona en un mes pasa al siguiente (desde que usás la app): si se arreglan en diciembre lo de noviembre, el pago de diciembre lo cubre.
 const mesesEntre = (a, b) => { const r = []; for (let m = a; m < b; m = addMes(m, 1)) r.push(m); return r; };
-const arrastrePer = (pid, mk) => mesesEntre(inicio(), mk || hoyMes()).filter(m => m < hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0); // solo de meses que ya terminaron
+const arrastrePer = (pid, mk) => (mk || hoyMes()) > hoyMes() ? 0 : mesesEntre(inicio(), mk || hoyMes()).filter(m => m < hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0); // solo de meses que ya terminaron
 // Si en cada moneda quedan en cero, están a mano: la diferencia de cotización entre lo que se cargó en dólares un día y otro no es una deuda
 const monEnCero = t => Object.entries(t).every(([k, v]) => Math.abs(v) < (esPpal(k) ? 0.5 : 0.005));
 const balanceMes = (pid, mk) => { mk = mk || hoyMes(); const b = balanceMesSolo(pid, mk) + arrastrePer(pid, mk); return Math.abs(b) >= 1 && monEnCero(balanceMesMon(pid, mk)) ? 0 : b; };
-function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); for (const m of mesesEntre(inicio(), mk).filter(m => m < hoyMes())) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
+function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); if (mk <= hoyMes()) for (const m of mesesEntre(inicio(), mk).filter(m => m < hoyMes())) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
 // Texto chico: "incluye $ 2.663 de noviembre" o, en un mes cerrado, "pasó a diciembre"
 function notaArrastrePer(pid, mk){
   const b = balanceMes(pid, mk), arr = arrastrePer(pid, mk), ant = addMes(mk, -1), sig = MESES[+addMes(mk, 1).slice(5) - 1].toLowerCase();
@@ -1576,7 +1577,7 @@ function aNeutro(m, pid, L){
   const K = L.yo, O = otraLetra(K);
   if (m.plantilla && m.cargo === pid){ const p = S.plant.find(x => x.id === m.plantilla);
     return {tipo:'cuota', rec: p ? recDocId(p, L) : m.plantilla, mes: mesDe(m.fecha), fecha:m.fecha, monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda),
-      forma: m.estado === 'omitido' ? 'omitido' : m.compensado ? 'descontado' : 'efectivo', ep: m.compensado && m.enPago ? m.enPago : undefined}; } // ep: fecha del pago en el que quedó incluido
+      forma: m.estado === 'omitido' ? 'omitido' : m.compensado ? 'descontado' : 'efectivo', ep: m.enPago || undefined}; } // ep: fecha del pago en el que quedó incluido
   if (m.evento && (EV(m.evento) || {}).tipo === 'evento') return aGev(m, EV(m.evento), x => x === 'yo' ? K : x === pid ? O : x, evDocId(EV(m.evento), L));
   if (m.carga){ const e = EV(m.evento); return {tipo:'aporte', ev: e ? evDocId(e, L) : m.shEv, fecha:m.fecha, monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda), de: m.aportePor === pid ? O : K}; }
   // Las notas quedan en cada app. En los pagos, el texto lo pone cada app desde su lado ("Lu me pagó" / "Le pagué a Gonza").
@@ -1611,7 +1612,9 @@ function deNeutro0(d, pid, L, previo){
       fecha:d.fecha, plantilla:p.id, cargo:pid, cuenta: prev.cuenta || p.cuenta || cuentaDefecto(), tarjeta:null, cuotas:1, nota: previo ? (prev.nota || '') : `Lo marcó ${nom}`, creado: prev.creado || Date.now()};
     if (d.forma === 'omitido') m.estado = 'omitido';
     else if (d.forma === 'descontado'){ m.estado = 'pagado'; m.compensado = true; m.enPago = d.ep || null; }
-    else m.estado = prev.estado === 'pagado' && !prev.compensado ? 'pagado' : 'pend'; // lo pagó en efectivo: confirmás a qué cuenta entró o de cuál salió
+    else if (d.ep){ m.estado = 'pagado'; m.compensado = false; m.enPago = d.ep; // pagado dentro de un pago entre ustedes: con la cuenta de ese pago
+      const pg = S.movs.find(x => x.saldo === pid && x.fecha === d.ep && !x.sinPlata); if (pg && pg.cuenta && CTA(pg.cuenta)) m.cuenta = pg.cuenta; }
+    else { m.estado = prev.estado === 'pagado' && !prev.compensado ? 'pagado' : 'pend'; m.compensado = false; m.enPago = null; } // lo pagó en efectivo: confirmás a qué cuenta entró o de cuál salió
     return m;
   }
   if (d.tipo === 'gev'){
