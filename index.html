@@ -808,6 +808,7 @@ function fraseMov(m, v){
   if (m.saldo){ const n = nomPer(m.saldo), mo = nomMedioDe(m.saldo, m.medioOtro);
     return m.tipo === 'ingreso' ? `${n} te da ${fmt(v)}${med ? ` y entra en ${med}` : ''}: baja lo que te debe.` : `Le das ${fmt(v)} a ${n}${med ? ` desde ${med}` : ''}${mo ? ` y entra en su ${mo}` : ''}: baja lo que le debés.`; }
   if (m.cargo){ const n = nomPer(m.cargo), q = m.concepto || 'su parte';
+    if (m.compensado && m.enPago) return `${m.tipo === 'ingreso' ? `${n} te pagó` : `Le pagaste a ${n}`} ${q} dentro del pago del ${diaMes(m.enPago)} (${fmt(v)}).`;
     if (m.compensado) return m.tipo === 'ingreso' ? `${n} no te pagó ${q}: te lo sigue debiendo (${fmt(v)}).` : `No le pagaste ${q} a ${n}: lo descontás de lo que te debe (${fmt(v)}).`;
     return m.tipo === 'ingreso' ? `${n} te pagó ${q}: entran ${fmt(v)}${med ? ` en ${med}` : ''}.` : `Le pagaste ${q} a ${n}: salen ${fmt(v)}${med ? ` de ${med}` : ''}.`; }
   const sp = m.split; if (!sp || !(sp.con || []).length) return '';
@@ -1555,7 +1556,7 @@ function aNeutro(m, pid, L){
   const K = L.yo, O = otraLetra(K);
   if (m.plantilla && m.cargo === pid){ const p = S.plant.find(x => x.id === m.plantilla);
     return {tipo:'cuota', rec: p ? recDocId(p, L) : m.plantilla, mes: mesDe(m.fecha), fecha:m.fecha, monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda),
-      forma: m.estado === 'omitido' ? 'omitido' : m.compensado ? 'descontado' : 'efectivo'}; }
+      forma: m.estado === 'omitido' ? 'omitido' : m.compensado ? 'descontado' : 'efectivo', ep: m.compensado && m.enPago ? m.enPago : undefined}; } // ep: fecha del pago en el que quedó incluido
   if (m.evento && (EV(m.evento) || {}).tipo === 'evento') return aGev(m, EV(m.evento), x => x === 'yo' ? K : x === pid ? O : x, evDocId(EV(m.evento), L));
   if (m.carga){ const e = EV(m.evento); return {tipo:'aporte', ev: e ? evDocId(e, L) : m.shEv, fecha:m.fecha, monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda), de: m.aportePor === pid ? O : K}; }
   // Las notas quedan en cada app. En los pagos, el texto lo pone cada app desde su lado ("Lu me pagó" / "Le pagué a Gonza").
@@ -1589,7 +1590,7 @@ function deNeutro0(d, pid, L, previo){
     const m = {tipo:p.tipo, cat: p.tipo === 'gasto' ? p.cat : 'Ingreso', concepto:p.nombre, monto:+d.monto || 0, moneda: S.cfg.monedas.some(x => x.id === d.moneda) ? d.moneda : monP().id, tasa:d.tasa || 1,
       fecha:d.fecha, plantilla:p.id, cargo:pid, cuenta: prev.cuenta || p.cuenta || cuentaDefecto(), tarjeta:null, cuotas:1, nota: previo ? (prev.nota || '') : `Lo marcó ${nom}`, creado: prev.creado || Date.now()};
     if (d.forma === 'omitido') m.estado = 'omitido';
-    else if (d.forma === 'descontado'){ m.estado = 'pagado'; m.compensado = true; }
+    else if (d.forma === 'descontado'){ m.estado = 'pagado'; m.compensado = true; m.enPago = d.ep || null; }
     else m.estado = prev.estado === 'pagado' && !prev.compensado ? 'pagado' : 'pend'; // lo pagó en efectivo: confirmás a qué cuenta entró o de cuál salió
     return m;
   }
@@ -2209,7 +2210,7 @@ function filaMov(x){
   if (m.estado === 'pend' && !paraRevisar(m)) extra.push(vp && vp.cerca ? `<span class="pill ${vp.n < 0 ? 'venc' : 'pend'}">${vp.txt}</span>` : `<span class="pill pend">Pendiente</span>`);
   if (m.evento && EV(m.evento)) extra.push(`<span class="pill ev">${esc(EV(m.evento).nombre)}</span>`);
   if (m.split && (m.split.con || []).length) extra.push(`<span class="pill est">${m.split.modo === 'pedido' ? 'Se lo pedí a ' + esc(nomPer(m.split.pagador)) : pagoOtro(m) ? 'Pagó ' + esc(nomPer(m.split.pagador)) : m.split.modo === 'prestado' ? 'Prestado a ' + esc(nomPer(m.split.con[0])) : 'Dividido con ' + esc(m.split.con.map(nomPer).join(', '))}</span>`);
-  if (m.cargo) extra.push(`<span class="pill est">${m.estado === 'pend' ? (m.tipo === 'ingreso' ? 'Te lo paga ' : 'Se lo pagás a ') : m.compensado ? 'Descontado con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${esc(nomPer(m.cargo))}</span>`);
+  if (m.cargo) extra.push(`<span class="pill est">${m.estado === 'pend' ? (m.tipo === 'ingreso' ? 'Te lo paga ' : 'Se lo pagás a ') : m.compensado && m.enPago ? 'En el pago del ' + diaMes(m.enPago) : m.compensado ? 'Descontado con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${m.compensado && m.enPago ? '' : esc(nomPer(m.cargo))}</span>`);
   if (m.saldo) extra.push(`<span class="pill est">${m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${esc(nomPer(m.saldo))}</span>`);
   const pv = m.virtual === 'plant' && S.plant.find(x => x.id === m.pid);
   const meta = [x.ef, m.virtual === 'plant' ? (pv && +pv.vence ? 'vence el ' + pv.vence : 'monto habitual') : m.virtual ? 'este mes' : dia(m.fecha), etiqueta(m), isCard(m) ? '' : medioTxt(m), !esPpal(m.moneda) ? fmtM(m) + (x.cuotas>1?' total':'') : '', m.traslado && +m.traslado.monto ? (m.traslado.monto > 0 ? `pasan ${fmtEn(m.traslado.monto, m.traslado.moneda)} al mes siguiente` : `${fmtEn(-m.traslado.monto, m.traslado.moneda)} a favor para el mes siguiente`) : ''].filter(Boolean).join(' · ');
@@ -2429,7 +2430,7 @@ function vMovs(){
   // Con una persona: todo lo que cuenta con ella este mes (con tarjeta, en el mes en que se paga; en cuotas, la cuota del mes)
   const conElla = () => movsPersonaMes(pid, mk)
     .map(m => { const n = Math.max(1, m.cuotas|0 || 1), v = enMesPer(m, pid, mk), nom = nomPer(pid);
-      const ef = m.cargo === pid ? (m.compensado ? (m.tipo === 'ingreso' ? `${nom} te lo debe` : `Se lo debés`) : 'A mano') : m.saldo === pid ? (m.tipo === 'ingreso' ? `${nom} te pagó` : `Le pagaste`) : Math.abs(v) < 0.5 ? '' : v > 0 ? `${nom} te debe ${fmt(v)}` : `Le debés ${fmt(-v)}`;
+      const ef = m.cargo === pid ? (m.compensado && m.enPago ? (m.tipo === 'ingreso' ? `${nom} te lo pagó dentro del pago` : `Se lo pagaste dentro del pago`) : m.compensado ? (m.tipo === 'ingreso' ? `${nom} te lo debe` : `Se lo debés`) : 'A mano') : m.saldo === pid ? (m.tipo === 'ingreso' ? `${nom} te pagó` : `Le pagaste`) : Math.abs(v) < 0.5 ? '' : v > 0 ? `${nom} te debe ${fmt(v)}` : `Le debés ${fmt(-v)}`;
       return {m, uyu: toBase(m) / n, cuota: n > 1 ? difMes(mk, mesPer(m)) + 1 : 0, cuotas: n, ef}; });
   const todos = (pid ? conElla() : itemsDelMes(mk).filter(x => !isCard(x.m)).concat(itemsDelMes(addMes(mk, -1)).filter(x => isCard(x.m))))
     .concat(!pid && (f === 'eventos' || f.startsWith('ev:')) ? S.movs.filter(m => m.viatico && m.estado !== 'omitido' && mesDe(m.fecha) === mk).map(m => ({m, uyu:toBase(m), cuota:0, cuotas:1})) : []); // con viáticos: solo se ven filtrando por viaje
@@ -3191,7 +3192,7 @@ async function enviarForm(){
     ? (() => { const b = balanceMes(data.saldo, mkF); return elegirCubiertos(data.saldo, mkF, data.tipo, toBase(data), data.tipo === 'ingreso' ? b : -b); })() : [];
   const ok = await guardar(F.id, data);
   if (!ok) return;
-  if (cubrir.length){ await saldarCubiertos(cubrir, mkF); cerrar(); toast(`Pago guardado · ${txtCubiertos(cubrir)}`); return; }
+  if (cubrir.length){ await saldarCubiertos(cubrir, mkF, data.fecha); cerrar(); toast(`Pago guardado · ${txtCubiertos(cubrir)}`); return; }
   if (conDesc && data.estado === 'pagado') await asegurarDescuentos(F.ingDesc, mkF, data.fecha, data.concepto, data.cuenta);
   if (pendPago){ // adelanto o pago parcial: baja lo pendiente de esa tarjeta
     const resto = Math.round((pendPago.monto - monto) * 100) / 100;
@@ -3412,9 +3413,10 @@ function elegirCubiertos(pid, mk, tipo, valor, debe){
   const r = []; let resto = valor; for (const c of cand) if (c.v <= resto + 1){ r.push(c); resto -= c.v; } return r;
 }
 // Lo pendiente que un pago salda: queda registrado como pagado, descontado del saldo (la plata ya entró o salió con el pago)
-async function saldarCubiertos(cubrir, mk){
+const diaMes = f => f ? `${+f.slice(8, 10)}/${+f.slice(5, 7)}` : '';
+async function saldarCubiertos(cubrir, mk, fechaPago){
   for (const c of cubrir){
-    try { if (c.m) await S.db.collection(COL.movs).doc(c.m.id).update({estado:'pagado', compensado:true}); else await guardar(null, {...movDesdePlant(c.p, 'pagado', mk), compensado:true}); }
+    try { if (c.m) await S.db.collection(COL.movs).doc(c.m.id).update({estado:'pagado', compensado:true, enPago: fechaPago || null}); else await guardar(null, {...movDesdePlant(c.p, 'pagado', mk), compensado:true, enPago: fechaPago || null}); }
     catch(e){ registrarError('Saldar pendientes con el pago', e, 'No se pudo marcar ' + c.nombre); }
   }
 }
@@ -4187,7 +4189,10 @@ document.addEventListener('click', async ev => {
   if (a === 'perdel'){ if (usaPersona(PE.id)){ toast('Tiene gastos cargados. Podés cambiarle el nombre, pero no borrarla.'); return; } if (!armar(t)) return; if (await guardarCfg({personas: PERS().filter(y => y.id !== PE.id)})){ cerrar(); render(); toast('Borrada'); } return; }
   if (a === 'saldar'){ const pid = t.dataset.pId, rec = t.dataset.dir === 'recibi', v = +t.dataset.v || '';
     const ult = S.plant.find(p => recPer(p) && p.persona === pid && p.tipo === 'gasto') || S.movs.filter(m => pagoOtro(m) && m.split.pagador === pid).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0];
-    nuevoForm(rec ? {tipo:'ingreso', concepto:'Pago de ' + nomPer(pid), monto:v, saldo:pid} : {tipo:'gasto', concepto:'Pago a ' + nomPer(pid), monto:v, saldo:pid, ...(ult && CAT(ult.cat) ? {cat:ult.cat} : {})}); return; }
+    nuevoForm(rec ? {tipo:'ingreso', concepto:'Pago de ' + nomPer(pid), monto:v, saldo:pid} : {tipo:'gasto', concepto:'Pago a ' + nomPer(pid), monto:v, saldo:pid, ...(ult && CAT(ult.cat) ? {cat:ult.cat} : {})});
+    // Por defecto el total en moneda principal; al cambiar de moneda, solo lo de esa moneda (en dólares, lo que es en dólares; al volver a pesos, solo lo que es en pesos)
+    if (F){ const t = balanceMesMon(pid, S.mes), sg = rec ? 1 : -1; F.saldoMon = {}; for (const [k, x] of Object.entries(t)) F.saldoMon[k] = Math.max(0, x * sg); F.montoAuto = F.montoTxt; }
+    return; }
   if (a === 'acento'){ lsSet('misgastos.acento', t.dataset.v); aplicarAcento(t.dataset.v); render(); return; }
   if (a === 'acento2'){ lsSet('misgastos.acento2', t.dataset.v); aplicarAcento2(t.dataset.v); render(); return; }
   if (a === 'tema'){ lsSet('misgastos.tema', t.dataset.v); aplicarTema(t.dataset.v); render(); return; }
@@ -4201,7 +4206,9 @@ document.addEventListener('click', async ev => {
   if (a === 'ayuda'){ abrirAyuda(); return; }
   if (a === 'nuevo'){ nuevoForm(); return; }
   if (a === 'cerrarbienv'){ if (await guardarCfg({bienvenida:false})) render(); return; }
-  if (a === 'moneda' && F){ leerForm(); const ms = monedasForm(); F.moneda = ms[(ms.indexOf(F.moneda)+1) % ms.length]; abrirHoja(true); $('#f-monto')?.focus(); return; }
+  if (a === 'moneda' && F){ leerForm(); const ms = monedasForm(); F.moneda = ms[(ms.indexOf(F.moneda)+1) % ms.length];
+    if (F.saldoMon && F.montoTxt === F.montoAuto){ const x = F.saldoMon[F.moneda] || 0, r = esPpal(F.moneda) ? Math.round(x) : Math.round(x * 100) / 100; F.montoTxt = F.montoAuto = r > 0 ? dec(r) : ''; } // si no lo cambiaste a mano
+    abrirHoja(true); $('#f-monto')?.focus(); return; }
   if (a === 'cuota' && F){ leerForm(); F.cuotas = Math.max(1, Math.min(36, F.cuotas + (+t.dataset.d))); abrirHoja(true); return; }
   if (a === 'inicuo' && F){ leerForm(); F.inicioCuotas = addMes(F.inicioCuotas || mesDe(F.fecha), +t.dataset.d); abrirHoja(true); return; }
   if (a === 'res' && F){ leerForm(); F.mesResumen = addMes(F.mesResumen || resumenAuto(), +t.dataset.d); F.resManual = true; abrirHoja(true); return; }
@@ -4251,7 +4258,7 @@ document.addEventListener('click', async ev => {
       if (a === 'revok'){ const mk = mesDe(m.fecha), b = m.saldo ? balanceMes(m.saldo, mk) : 0;
         const cubrir = m.saldo && (m.tipo === 'ingreso' || m.tipo === 'gasto') ? elegirCubiertos(m.saldo, mk, m.tipo, toBase(m), m.tipo === 'ingreso' ? b : -b) : []; // un pago entre ustedes: salda lo que cubre, igual que si lo cargaras vos
         await doc.update({estado:'pagado', ...(m.tarjeta && !m.mesResumen ? {mesResumen: mesResumen({...m, mesResumen:null})} : {})});
-        if (cubrir.length) await saldarCubiertos(cubrir, mk);
+        if (cubrir.length) await saldarCubiertos(cubrir, mk, m.fecha);
         toast(`${m.concepto || 'Movimiento'}: confirmado${cubrir.length ? ' · ' + txtCubiertos(cubrir) : ''}`); }
       else if (a === 'revno'){ await doc.update({rechazo:true, estado:'omitido'}); toast(`Listo: no cuenta, y ${nom} lo va a ver para corregirlo`); }
       else if (a === 'revkeep'){ await doc.update({objetado:null}); toast(`${nom} lo vuelve a ver para confirmarlo`); }
