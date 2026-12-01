@@ -970,6 +970,7 @@ const usaPersona = pid => S.plant.some(p => p.persona === pid) || S.movs.some(m 
 function sumar(r, m, v, pend){
   if (m.ajeno) return; // gasto de una salida que pagó otra persona: queda solo en la salida
   if (pagoOtro(m)) return; // lo pagó otra persona: no sale de tus cuentas
+  if (m.compensado && m.tipo === 'gasto' && !pend) r.cats[m.cat] = (r.cats[m.cat] || 0) + v; // descontado o pagado dentro de un pago: es gasto de su categoría (ej. Bhu en Vivienda), aunque la plata salió con el pago
   if (m.compensado || m.sinPlata) return; // descontado del saldo con esa persona, o deuda de antes: no entra ni sale plata
   if (m.tipo === 'ingreso'){ pend ? r.ingP += v : r.ing += v; if (!esDia(m.cuenta)) pend ? r.ahoP += v : r.ahorro += v; }
   else if (m.tipo === 'mover'){
@@ -1057,7 +1058,7 @@ function cajaBase(mk){
 function gastosMes(mk, tplR){
   const todo = {}, rec = {}, tar = {}, otros = {}; let tarPag = 0;
   const suma = (o, k, v) => { o[k] = (o[k] || 0) + v; };
-  const fuera = m => m.tipo !== 'gasto' || m.ajeno || m.compensado || m.saldo || m.sinPlata || (m.split && m.split.modo === 'prestado') || (sumaInv(m) && !isCard(m) && !esDia(m.cuenta)); // inversión desde el ahorro: no es gasto del mes
+  const fuera = m => m.tipo !== 'gasto' || m.ajeno || m.saldo || m.sinPlata || (m.split && m.split.modo === 'prestado') || (sumaInv(m) && !isCard(m) && !esDia(m.cuenta)); // inversión desde el ahorro: no es gasto del mes
   for (const x of itemsDelMes(mk)){ const m = x.m; if (fuera(m) || m.estado === 'pend' || isCard(m)) continue;
     if (pagoOtro(m)){ const o = otros[m.cat] || (otros[m.cat] = {v:0, quien:new Set()}); o.v += x.uyu; o.quien.add(nomPer(m.split.pagador)); continue; }
     suma(todo, m.cat, x.uyu); if (esRec(m, tplR)) suma(rec, m.cat, x.uyu); }
