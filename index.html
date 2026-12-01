@@ -903,7 +903,8 @@ function textoResumenPersona(pid, mk){
   if (gastos.length) partes.push('', '*Gastos y cuotas*', ...gastos);
   if (fijos.length) partes.push('', '*De todos los meses*', ...fijos);
   if (pagos.length) partes.push('', '*Pagos entre nosotros*', ...pagos);
-  if (!gastos.length && !fijos.length && !pagos.length) partes.push('', 'Este mes no tenemos gastos compartidos.');
+  const arr = arrastrePer(pid, mk); if (Math.abs(arr) >= 1) partes.push('', `*De meses anteriores:* ${arr > 0 ? 'me debías' : 'te debía'} ${plata(arr)}`);
+  if (!gastos.length && !fijos.length && !pagos.length && Math.abs(arr) < 1) partes.push('', 'Este mes no tenemos gastos compartidos.');
   partes.push('', Math.abs(bal) < 1 ? '*Resultado: estamos a mano* 👌' : bal > 0 ? `*Resultado: me debés ${plata(bal)}*` : `*Resultado: te debo ${plata(bal)}*`);
   return partes.join('\n');
 }
@@ -931,13 +932,26 @@ function obligaciones(pid, mk){
   return S.plant.filter(p => recPer(p) && p.persona === pid && !(p.desde && mk < p.desde) && enMesP(p, mk) && !S.movs.some(m => m.plantilla === p.id && mesDe(m.fecha) === mk && (m.estado === 'pagado' || m.estado === 'omitido' || m.sh))) // m.sh: la otra persona ya lo marcó como pagado
     .map(p => ({p, v: (p.tipo === 'ingreso' ? 1 : -1) * (p.monto || 0) * tasaDe(p.moneda)}));
 }
-function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = {};
+function balanceMesMonSolo(pid, mk){ mk = mk || hoyMes(); const t = {};
   for (const m of S.movs){ const v = enMesPer(m, pid, mk); if (Math.abs(v) >= 0.005) sumMon(t, m.moneda, natDe(m, v)); }
   for (const o of obligaciones(pid, mk)) sumMon(t, o.p.moneda, (o.p.tipo === 'ingreso' ? 1 : -1) * (o.p.monto || 0));
   return t; }
-const balanceMes = (pid, mk) => { mk = mk || hoyMes(); return balancePersona(pid, mk) - balancePersona(pid, addMes(mk, -1)) + obligaciones(pid, mk).reduce((a, o) => a + o.v, 0); };
+const balanceMesSolo = (pid, mk) => { mk = mk || hoyMes(); return balancePersona(pid, mk) - balancePersona(pid, addMes(mk, -1)) + obligaciones(pid, mk).reduce((a, o) => a + o.v, 0); };
+// Lo que queda sin saldar con una persona en un mes pasa al siguiente (desde que usás la app): si se arreglan en diciembre lo de noviembre, el pago de diciembre lo cubre.
+const mesesEntre = (a, b) => { const r = []; for (let m = a; m < b; m = addMes(m, 1)) r.push(m); return r; };
+const arrastrePer = (pid, mk) => mesesEntre(inicio(), mk || hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0);
+const balanceMes = (pid, mk) => { mk = mk || hoyMes(); return balanceMesSolo(pid, mk) + arrastrePer(pid, mk); };
+function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); for (const m of mesesEntre(inicio(), mk)) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
+// Texto chico: "incluye $ 2.663 de noviembre" o, en un mes cerrado, "pasó a diciembre"
+function notaArrastrePer(pid, mk){
+  const b = balanceMes(pid, mk), arr = arrastrePer(pid, mk), ant = addMes(mk, -1), sig = MESES[+addMes(mk, 1).slice(5) - 1].toLowerCase();
+  if (mk < hoyMes() && Math.abs(b) >= 1) return `pasó a ${sig}`;
+  if (Math.abs(arr) < 1 || Math.abs(b) < 1) return '';
+  const de = mesesEntre(inicio(), mk).filter(m => Math.abs(balanceMesSolo(pid, m)) >= 1);
+  return `${(arr > 0) === (b > 0) ? 'incluye' : 'descontados'} ${fmt(Math.abs(arr))} de ${de.length === 1 && de[0] === ant ? MESES[+ant.slice(5) - 1].toLowerCase() : 'meses anteriores'}`;
+}
 // En Pendientes del mes: lo que le debés a cada persona hasta ese mes (tu parte de lo que pagó, cuotas incluidas)
-function pendientesPersonas(mk, list){ if (mk < hoyMes()) return list; for (const x of PERS()){ const b = balancePersona(x.id, mk) - balancePersona(x.id, addMes(mk, -1)); if (b <= -1) list.push({kind:'per', persona:x.id, monto:Math.round(-b), uyu:-b}); else if (b >= 1) list.push({kind:'cob', persona:x.id, monto:Math.round(b), uyu:b}); } return list; }
+function pendientesPersonas(mk, list){ if (mk < hoyMes()) return list; for (const x of PERS()){ const b = balancePersona(x.id, mk) - balancePersona(x.id, addMes(mk, -1)) + arrastrePer(x.id, mk); if (b <= -1) list.push({kind:'per', persona:x.id, monto:Math.round(-b), uyu:-b}); else if (b >= 1) list.push({kind:'cob', persona:x.id, monto:Math.round(b), uyu:b}); } return list; }
 const usaPersona = pid => S.plant.some(p => p.persona === pid) || S.movs.some(m => m.saldo === pid || m.cargo === pid || (m.split && ((m.split.con || []).includes(pid) || m.split.pagador === pid)));
 function sumar(r, m, v, pend){
   if (m.ajeno) return; // gasto de una salida que pagó otra persona: queda solo en la salida
@@ -2288,7 +2302,7 @@ function vInicio(){
       <div class="minibars">${tjCatsL.map(([id, v]) => `<div class="mb" data-act="ir" data-filtro="cat:${esc(id)}" title="Ver movimientos"><span>${esc(nomCat(id))}</span><i><b style="width:${(v / tjMax * 100).toFixed(1)}%;background:${colCat(id)}"></b></i><span class="num">${fmt(v)}</span></div>`).join('')}</div></details>` : ''}
     <p class="note" style="margin:8px 0 0">Gasto total: el valor completo de cada compra que tiene una cuota en este resumen. A pagar: la suma de las cuotas de este resumen.</p>
   </section>` : ''}
-  ${PERS().some(x => Math.abs(balanceMes(x.id, mk)) >= 1) ? `<section class="panel"><h2>Gastos compartidos</h2><div class="list">${PERS().map(x => { const b = balanceMes(x.id, mk); return Math.abs(b) < 1 ? '' : `<div class="row click" data-act="ir" data-filtro="persona:${x.id}"><div class="t">${b > 0 ? esc(x.nombre) + ' te debe' : 'Le debés a ' + esc(x.nombre)}</div><div class="m">${(d => d ? d + ' · ' : '')(txtMon(balanceMesMon(x.id, mk), b > 0 ? 1 : -1))}en ${nombreMes(mk).toLowerCase()}</div><div class="a num ${b > 0 ? 'pos' : ''}">${fmt(Math.abs(b))}</div></div>`; }).join('')}</div></section>` : ''}
+  ${PERS().some(x => Math.abs(balanceMes(x.id, mk)) >= 1) ? `<section class="panel"><h2>Gastos compartidos</h2><div class="list">${PERS().map(x => { const b = balanceMes(x.id, mk); return Math.abs(b) < 1 ? '' : `<div class="row click" data-act="ir" data-filtro="persona:${x.id}"><div class="t">${b > 0 ? esc(x.nombre) + ' te debe' : 'Le debés a ' + esc(x.nombre)}</div><div class="m">${(d => d ? d + ' · ' : '')(txtMon(balanceMesMon(x.id, mk), b > 0 ? 1 : -1))}${(n => n || 'en ' + nombreMes(mk).toLowerCase())(notaArrastrePer(x.id, mk))}</div><div class="a num ${b > 0 ? 'pos' : ''}">${fmt(Math.abs(b))}</div></div>`; }).join('')}</div></section>` : ''}
   <div class="cols">
     <section class="panel"><h2>Pendientes <span>${pend.length ? fmt(porPagar) + ' por pagar' : ''}</span></h2>${desMon(porPagarMon)}
       <div class="list">${pend.length ? pend.map(pRow).join('') : `<p class="empty">No queda nada pendiente este mes.${S.plant.length ? '' : ' Agregá tus gastos recurrentes en Ajustes y van a aparecer acá cada mes.'}</p>`}</div>
@@ -2415,7 +2429,7 @@ function vMovs(){
   const tot = items.reduce((a,x) => a + neto(x), 0);
   const totPend = pend.reduce((a,x) => a + x.uyu, 0);
   const totMon = txtMon(items.reduce((t, x) => sumMon(t, x.m.moneda, natDe(x.m, neto(x))), {})), pendMon = txtMon(pend.reduce((t, x) => sumMon(t, x.m.moneda, natDe(x.m, x.uyu)), {}));
-  const balMon = pid ? txtMon(balanceMesMon(pid, mk), balP >= 0 ? 1 : -1) : '';
+  const balMon = pid ? txtMon(balanceMesMon(pid, mk), balP >= 0 ? 1 : -1) : '', balNota = pid ? notaArrastrePer(pid, mk) : '';
   const ch = (k, l) => `<button class="chip" data-act="filtro" data-f="${k}" aria-pressed="${k === 'todo' ? !fs.length : fs.includes(k)}">${esc(l)}</button>`;
   const visibles = ['todo','ingreso','salidas','mover','ahorros','rec','eventos','pago','gasto','tarjeta'].concat(CATS().map(c => 'cat:'+c.id), S.cfg.tarjetas.map(t => 'tarjeta:'+t.id), S.cfg.cuentas.map(c => 'cuenta:'+c.id), PERS().map(x => 'persona:'+x.id));
   const extraChip = fs.filter(k => !visibles.includes(k)).map(k => `<button class="chip" data-act="filtro" data-f="${esc(k)}" aria-pressed="true" aria-label="Quitar filtro ${esc(FILTRO_LBL(k))}">${esc(FILTRO_LBL(k))} ✕</button>`).join('');
@@ -2432,12 +2446,12 @@ function vMovs(){
     ${PERS().length ? `<span class="note">Personas</span><div class="chips fila">${PERS().map(x => ch('persona:'+x.id, x.nombre)).join('')}</div>` : ''}
   </div>
   <div class="filters" style="align-items:center"><input class="inp" id="q" type="search" placeholder="Buscar concepto" value="${esc(S.q)}" aria-label="Buscar concepto">${pid ? '' : `<span class="note num resmovs">${items.length} registrados${pend.length ? ` · ${pend.length} pendientes` : ''} · neto ${totMon ? totMon + ' = ' : ''}${fmt(tot)}</span>`}</div>
-  ${pid ? `<div class="chips" style="margin-bottom:12px;align-items:center"><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="recibi" data-v="${balP > 0 ? Math.round(balP) : ''}">${nomP} me pagó</button><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="pague" data-v="${balP < 0 ? Math.round(-balP) : ''}">Le pagué a ${nomP}</button><button class="btn" data-act="compartir" data-p-id="${pid}" aria-label="Compartir el resumen del mes con ${nomP}">Compartir</button><span class="netoper num ${balP >= 1 ? 'pos' : ''}">${Math.abs(balP) < 1 ? `Con ${nomP}: a mano` : balP > 0 ? `${nomP} te debe ${balMon ? balMon + ' = ' : ''}${fmt(balP)}` : `Le debés ${balMon ? balMon + ' = ' : ''}${fmt(-balP)}`}</span></div>` : ''}
+  ${pid ? `<div class="chips" style="margin-bottom:12px;align-items:center"><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="recibi" data-v="${balP > 0 ? Math.round(balP) : ''}">${nomP} me pagó</button><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="pague" data-v="${balP < 0 ? Math.round(-balP) : ''}">Le pagué a ${nomP}</button><button class="btn" data-act="compartir" data-p-id="${pid}" aria-label="Compartir el resumen del mes con ${nomP}">Compartir</button><span class="netoper num ${balP >= 1 ? 'pos' : ''}">${Math.abs(balP) < 1 ? `Con ${nomP}: a mano` : balP > 0 ? `${nomP} te debe ${balMon ? balMon + ' = ' : ''}${fmt(balP)}` : `Le debés ${balMon ? balMon + ' = ' : ''}${fmt(-balP)}`}${balNota ? `<small class="arrnota">${balNota}</small>` : ''}</span></div>` : ''}
   ${pend.length ? `<section class="panel"><h2>Pendientes <span class="num">${fmt(totPend)}</span></h2>${desMon(pendMon)}${tabla(pend)}</section>` : ''}
   <section class="panel">${pend.length ? `<h2>Registrados${pid ? '' : ` <span class="num">neto ${fmt(tot)}</span>`}</h2>${pid ? '' : desMon(totMon)}` : ''}
     ${items.length ? tabla(items) : `<p class="empty">${pend.length ? 'Todavía no hay nada registrado con este filtro.' : 'No hay movimientos con este filtro.'}</p>`}
   </section>
-  <p class="note">${pid ? `Al lado de los botones, lo que queda entre ustedes este mes: lo que ${nomP} te debe menos lo que le debés, incluidos los recurrentes con ${nomP} que todavía no marcaste. Cada mes se cierra solo.` : 'Tocá un pendiente para registrarlo con el monto real. Las compras con tarjeta aparecen en el mes en que se pagan, con una cuota por mes.'}</p>`;
+  <p class="note">${pid ? `Al lado de los botones, lo que queda entre ustedes este mes: lo que ${nomP} te debe menos lo que le debés, incluidos los recurrentes con ${nomP} que todavía no marcaste. Lo que queda sin saldar en un mes pasa al siguiente, así un pago de este mes puede saldar lo del anterior.` : 'Tocá un pendiente para registrarlo con el monto real. Las compras con tarjeta aparecen en el mes en que se pagan, con una cuota por mes.'}</p>`;
 }
 
 function vCuentas(){
