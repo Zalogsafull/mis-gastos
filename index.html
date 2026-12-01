@@ -2798,7 +2798,7 @@ function abrirAyuda(){
         <li>Si pagó la otra persona, cada mes aparece en Pendientes <em>Pagarle a…</em> con tu parte; al pagarle, cuenta como tu gasto del mes.</li>
         <li><strong>Se lo presté</strong>: si alguien usa tu tarjeta o tu plata para algo suyo, marcá <em>Compartido</em> → <em>Se lo presté</em>. Sale de tu cuenta o tarjeta, pero esa persona te debe todo (en cuotas, de a una por mes).</li>
         <li>En cuotas: si lo pagó la otra persona (por ejemplo, un pasaje en 5 cuotas con su tarjeta), elegí las cuotas y cada mes se suma una a lo que le debés. Si lo pagaste vos con tu tarjeta en cuotas, la otra persona te debe su parte de a una cuota por mes.</li>
-        <li>En <strong>Movimientos → Personas</strong> ves todos los gastos con esa persona y cuánto te debe o le debés. Con <em>Me pagó</em> o <em>Le pagué</em> registrás cuando saldan.</li></ul></div>
+        <li>En <strong>Movimientos → Personas</strong> ves todos los gastos con esa persona y cuánto te debe o le debés. Con <em>Me pagó</em> o <em>Le pagué</em> registrás cuando saldan. Al registrar el pago, lo pendiente de ese mes que ese pago cubre (por ejemplo, su parte de algo que te paga todos los meses) queda saldado solo. Si paga menos del total, se saldan los que alcancen y el resto sigue pendiente. Lo pagado con tarjeta no cambia: se paga con el resumen.</li></ul></div>
       <div><h4>Pagar menos o más que el resumen</h4><ul>
         <li>Si pagás una tarjeta por menos que el resumen (por ejemplo, el mínimo), aparece un tilde para <strong>pasar lo que falta al resumen del mes siguiente</strong>. Sin el tilde, lo que falta queda pendiente en este mes.</li>
         <li>Si pagás de más o hacés un adelanto, el tilde <strong>descuenta ese saldo a favor del resumen siguiente</strong>. Si el saldo a favor es mayor que ese resumen, lo que sobra sigue pasando.</li></ul></div>
@@ -2926,7 +2926,7 @@ function abrirHoja(re){
     ${F.tipo === 'ingreso' && F.cargo && PER(F.cargo) ? (() => { const deb = -(balanceMes(F.cargo, mesDe(F.fecha)) - (F.id ? enMesPer(S.movs.find(m => m.id === F.id), F.cargo, mesDe(F.fecha)) : 0)), nom = esc(nomPer(F.cargo));
       return `<label class="check"><input type="checkbox" id="f-compensa" ${F.compensado ? 'checked' : ''}> ${nom} no me lo pagó: lo descuento de lo que le debo${deb >= 1 ? ` (este mes le debés ${fmt(deb)})` : ''}</label>
       <p class="note" style="margin:-4px 0 0">${F.compensado ? `No entra plata a tu cuenta: baja lo que le debés a ${nom}${deb >= 1 && deb < (parseNum(F.montoTxt) || 0) * tasaDe(F.moneda) - 1 ? ' y la diferencia queda como que te debe' : ''}.` : `Te lo pagó: entra a tu cuenta y queda a mano con ${nom} por este monto.`}</p>`; })() : ''}
-    ${F.saldo ? `<p class="note" style="margin:0">Cuenta para saldar con ${esc(nomPer(F.saldo))}: ${F.tipo === 'ingreso' ? 'entra a tu cuenta y baja lo que te debe' : 'baja lo que le debés'}.</p>` : ''}
+    ${F.saldo ? `<p class="note" style="margin:0">Cuenta para saldar con ${esc(nomPer(F.saldo))}: ${F.tipo === 'ingreso' ? 'entra a tu cuenta y baja lo que te debe' : 'baja lo que le debés'}.${!F.id ? (c => c.length ? ` Al guardar quedan saldados los pendientes de ${nombreMes(mesDe(F.fecha) || S.mes).toLowerCase()} que cubre: ${c.map(x => esc(x.nombre)).join(', ')}${c.length > 1 ? ' (si paga menos del total, los que alcancen)' : ''}. Lo de tarjeta no: se paga con el resumen.` : '')(cubreConPago(F.saldo, mesDe(F.fecha) || S.mes, F.tipo)) : ''}</p>` : ''}
     ${medio}
     ${F.tipo === 'ingreso' && !F.plRef ? (() => { const ings = ingresosConDesc();
       if (!F.id && !F.ingDesc && ings.length && !F.plantilla) return `<div class="field"><span class="label">¿Es un ingreso con descuentos?</span>${chipsDe('f', 'ingDesc', [['', 'No']].concat(ings.map(x => [x.id, x.nombre])), '')}</div>`;
@@ -3089,8 +3089,17 @@ async function enviarForm(){
   if (F.tipo === 'pago'){ const tr = $('#f-trasl'), d = tr && tr.checked ? difPago(monto) : null; if (d) data.traslado = {monto: d.debe <= 0.004 ? -monto : d.dif, moneda: F.moneda}; }
   const pendPago = !F.id && data.estado === 'pagado' && F.descontar !== false && !data.traslado ? pendienteDe(F) : null;
   if (prev && prev.sh){ data.sh = prev.sh; if (prev.shCat && data.cat === prev.cat) data.shCat = prev.shCat; if (prev.shMon && data.moneda === prev.moneda) data.shMon = prev.shMon; if (prev.shEv && !data.evento){ data.shEv = prev.shEv; data.shFase = prev.shFase; } } // sigue vinculado al archivo compartido
+  const cubrir = !F.id && data.saldo && data.estado === 'pagado' && (data.tipo === 'ingreso' || data.tipo === 'gasto')
+    ? (() => { const b = balanceMes(data.saldo, mkF); return elegirCubiertos(data.saldo, mkF, data.tipo, toBase(data), data.tipo === 'ingreso' ? b : -b); })() : [];
   const ok = await guardar(F.id, data);
   if (!ok) return;
+  if (cubrir.length){ // lo pendiente que este pago salda: queda registrado como pagado, descontado del saldo (la plata ya entró o salió con este pago)
+    for (const c of cubrir){
+      try { if (c.m) await S.db.collection(COL.movs).doc(c.m.id).update({estado:'pagado', compensado:true}); else await guardar(null, {...movDesdePlant(c.p, 'pagado', mkF), compensado:true}); }
+      catch(e){ registrarError('Saldar pendientes con el pago', e, 'No se pudo marcar ' + c.nombre); }
+    }
+    cerrar(); toast(`Pago guardado · ${cubrir.length === 1 ? cubrir[0].nombre + ' quedó saldado' : cubrir.length + ' pendientes quedaron saldados: ' + cubrir.map(c => c.nombre).join(', ')}`); return;
+  }
   if (conDesc && data.estado === 'pagado') await asegurarDescuentos(F.ingDesc, mkF, data.fecha, data.concepto, data.cuenta);
   if (pendPago){ // adelanto o pago parcial: baja lo pendiente de esa tarjeta
     const resto = Math.round((pendPago.monto - monto) * 100) / 100;
@@ -3296,6 +3305,20 @@ async function enviarPlant(){
   try { await S.db.collection(COL.plant).doc(P.id || undefined).set(data); cerrar(); toast('Guardado'); } catch(e){ toast('No se pudo guardar'); }
 }
 // Arma el movimiento del mes a partir de un gasto recurrente o movimiento de todos los meses
+// Al registrar "Me pagó" / "Le pagué": lo pendiente con esa persona en ese mes que ese pago cubre (su parte de algo que te paga, o lo que le pagás vos).
+// No incluye lo de tarjeta: esa plata la recibís, pero la tarjeta se sigue pagando con el resumen.
+function cubreConPago(pid, mk, tipo){
+  const pl = obligaciones(pid, mk).filter(o => o.p.tipo === tipo && !o.p.tarjeta && !S.movs.some(m => m.plantilla === o.p.id && mesDe(m.fecha) === mk && m.estado === 'pend'))
+    .map(o => ({nombre:o.p.nombre, v:Math.abs(o.v), p:o.p}));
+  const mv = S.movs.filter(m => m.cargo === pid && m.estado === 'pend' && m.tipo === tipo && !isCard(m) && mesDe(m.fecha) === mk).map(m => ({nombre:m.concepto, v:toBase(m), m}));
+  return mv.concat(pl);
+}
+// Elige qué se cubre: si el pago alcanza para todo lo que se debía en el mes, todo; si es menos, los que entran en el monto, en orden.
+function elegirCubiertos(pid, mk, tipo, valor, debe){
+  const cand = cubreConPago(pid, mk, tipo); if (!cand.length) return [];
+  if (valor >= debe - 1) return cand;
+  const r = []; let resto = valor; for (const c of cand) if (c.v <= resto + 1){ r.push(c); resto -= c.v; } return r;
+}
 function movDesdePlant(p, estado, mk){
   mk = mk || S.mes;
   const fecha = mk === hoyMes() ? hoy() : `${mk}-${mk < hoyMes() ? '28' : '01'}`;
