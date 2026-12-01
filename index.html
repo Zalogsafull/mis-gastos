@@ -519,7 +519,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 96; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 97; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1065,11 +1065,25 @@ function cajaHoy(mk){
 // arrastreDia: con cuánto arranca el mes (lo que sobró el anterior; para meses que todavía no cerraron, lo que se espera que sobre).
 // null antes de la fecha de los saldos iniciales: ahí no hay saldos para arrastrar.
 function cierreDia(mk){ const sd = saldos(`${mk}-31`).por; let t = 0; for (const c of cuentasDia()) for (const [k, v] of Object.entries(sd[c.id] || {})) t += v * tasaDe(k); return t; }
+// Lo que sobró al cerrar un mes queda fijo: se guarda cuando el mes termina, y si después cambiás algo de ese mes no se mueve,
+// salvo que elijas usar el número nuevo. Si cambiás la fecha de los saldos iniciales, se vuelve a calcular.
+const desdeSaldos = () => S.cfg.fechaSaldos || `${inicio()}-01`;
+function cierreGuardado(mk){ const c = (S.cfg.cierres || {})[mk]; return c && c.desde === desdeSaldos() && isFinite(+c.v) ? c : null; }
+const cierreFijo = mk => { const c = cierreGuardado(mk); return c ? +c.v : cierreDia(mk); };
+let GUARDANDO_CIERRE = false;
+async function guardarCierres(){ // el primer día que se abre la app en un mes nuevo, guarda cómo cerró el anterior (y los que falten)
+  if (GUARDANDO_CIERRE) return; GUARDANDO_CIERRE = true;
+  try { const cs = {...(S.cfg.cierres || {})}; let cambio = false;
+    for (const mk of mesesEntre(desdeSaldos().slice(0, 7), hoyMes())) if (!cierreGuardado(mk)){ cs[mk] = {v: Math.round(cierreDia(mk) * 100) / 100, desde: desdeSaldos(), f: hoy()}; cambio = true; }
+    if (cambio) await guardarCfg({cierres: cs}); } catch(e){ registrarError('Guardar el cierre del mes', e); }
+  finally { GUARDANDO_CIERRE = false; }
+}
+const faltanCierres = () => S.cfg && mesesEntre(desdeSaldos().slice(0, 7), hoyMes()).some(mk => !cierreGuardado(mk));
 function arrastreDia(mk){
   const desde = S.cfg.fechaSaldos || `${inicio()}-01`, dm = desde.slice(0, 7);
   if (mk < inicio() || mk < dm || (mk === dm && desde.slice(8) !== '01')) return null;
   const prev = addMes(mk, -1);
-  return prev < hoyMes() ? cierreDia(prev) : null; // recién cuando el mes terminó de verdad: antes no hay sobrante que pasar
+  return prev < hoyMes() ? cierreFijo(prev) : null; // recién cuando el mes terminó de verdad: antes no hay sobrante que pasar
 }
 function cajaBase(mk){
   let t = 0;
@@ -2204,6 +2218,7 @@ function render(){
   if (S.view === 'eventos' && $('#chv')) dibujarViaje();
   mostrarElegidos($('#main'));
   if (!MIGINV && puedeMigrar() && Object.values(S.ready).every(Boolean) && CATS().some(c => esInv(c.id))) setTimeout(migrarInversiones, 120);
+  if (!GUARDANDO_CIERRE && puedeMigrar() && Object.values(S.ready).every(Boolean) && faltanCierres()) setTimeout(guardarCierres, 200);
   if (!MIGPAG && puedeMigrar() && Object.values(S.ready).every(Boolean) && hayDescontadoConPago()) setTimeout(migrarPagosCubiertos, 150);
   if (!MIGVJ && puedeMigrar() && Object.values(S.ready).every(Boolean) && (S.evs || []).some(e => e.tipo === 'viaje')) setTimeout(migrarViajes, 80);
   if (!S.cfg.migRec && !MIGREC && puedeMigrar() && Object.values(S.ready).every(Boolean) && ((S.cfg.cats || []).some(c => c.id === 'Fijos') || (S.cfg.subs || []).length)) setTimeout(migrarRecurrentes, 50);
@@ -2217,6 +2232,17 @@ function avisoVersion(){
     if (+v > APP_VER) return `<div class="panel status warn" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${esc(x.nombre)} tiene una versión más nueva de la app. Actualizá la tuya para que las cuentas entre ustedes coincidan.</span><button type="button" class="btn" data-act="actualizarapp">Actualizar</button></div>`;
   }
   return '';
+}
+// Arrancar de cero en el mes actual: los saldos iniciales pasan al día 1 con lo que de verdad hay en cada cuenta del día a día.
+// Lo anterior deja de contar para tus cuentas y el sobrante; lo compartido con otra persona sigue igual.
+function abrirCero(){
+  const f = `${hoyMes()}-01`, ant = addMes(hoyMes(), -1), sd = saldos(ant + '-31').por;
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"><form class="sheet anim" role="dialog" aria-modal="true" aria-label="Arrancar de cero" novalidate>
+    <header><h3>Arrancar de cero en ${esc(nombreMes(hoyMes()).toLowerCase())}</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
+    <p class="note">Poné lo que <strong>de verdad</strong> tenías en cada cuenta del día a día al empezar el ${esc(dia(f))}, antes de los movimientos de ese día. Lo anterior deja de contar para tus saldos y para lo que te queda a fin de mes. Los movimientos no se borran, y lo compartido con otra persona sigue igual.</p>
+    ${S.cfg.cuentas.filter(c => esDia(c.id)).map(c => `<div class="field"><span class="label">${esc(c.nombre)}</span><div class="ini">${c.monedas.map(mo => `<div class="field"><label for="z-${c.id}-${mo}">${esc(MON(mo).nombre)}</label><input class="inp num" id="z-${c.id}-${mo}" inputmode="decimal" value="${esc(dec(Math.round(((sd[c.id] || {})[mo] || 0) * 100) / 100))}"></div>`).join('')}</div></div>`).join('')}
+    <p class="note">Viene completado con lo que calcula la app al cierre de ${esc(nombreMes(ant).toLowerCase())}. Corregilo con lo que dice tu banco.</p>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn primary" data-act="cerook">Arrancar de cero</button></div></form></div>`;
 }
 function banner(){
   if (S.sinGuardar) return `<div class="panel status warn">Este navegador no deja guardar datos (¿modo privado o incógnito?). Lo que cargues se pierde al cerrar la página.</div>`;
@@ -2311,10 +2337,10 @@ function vInicio(){
   const totCuotas = Object.values(porTarjeta).reduce((a,t)=>a+t.cuotas,0), totCompras = Object.values(porTarjeta).reduce((a,t)=>a+t.compras,0);
   const cj = cajaHoy(mk), monCj = Object.keys(cj).filter(k => Math.abs(cj[k]) > 0.004);
   const arr = arrastreDia(mk), cerrado = arr !== null && mk < hoyMes(), mesAnt = MESES[+addMes(mk, -1).slice(5) - 1].toLowerCase();
-  const cierre = cerrado ? cierreDia(mk) : 0;
+  const cierre = cerrado ? cierreFijo(mk) : 0, cierreHoy = cerrado ? cierreDia(mk) : 0, cambioCierre = cerrado && cierreGuardado(mk) && Math.abs(cierreHoy - cierre) >= 1;
   const totCj = mk < inicio() ? Object.entries(cj).reduce((a,[k,v]) => a + v * tasaDe(k), 0) : cerrado ? cierre : cajaBase(mk) + (arr || 0);
   const disp = cerrado ? cierre : r.saldoFin + (arr || 0); // lo que te queda (o te sobró, si el mes ya cerró), con lo que venía del mes anterior
-  const notaArr = cerrado ? `Pasó a ${MESES[+addMes(mk, 1).slice(5) - 1].toLowerCase()}${Math.abs(arr) >= 1 ? ` · venías con ${fmt(arr)} de ${mesAnt}` : ''}` : arr !== null && Math.abs(arr) >= 1 ? `Incluye ${fmt(arr)} que ${arr > 0 ? 'sobró' : 'faltó'} en ${mesAnt}${mk > hoyMes() ? ' (estimado)' : ''}` : '';
+  const notaArr = cerrado ? `Pasó a ${MESES[+addMes(mk, 1).slice(5) - 1].toLowerCase()}${Math.abs(arr) >= 1 ? ` · venías con ${fmt(arr)} de ${mesAnt}` : ''}` : arr !== null && desdeSaldos() === `${mk}-01` ? `Arrancaste el ${dia(desdeSaldos())} con ${fmt(arr)}` : arr !== null && Math.abs(arr) >= 1 ? `Incluye ${fmt(arr)} que ${arr > 0 ? 'sobró' : 'faltó'} en ${mesAnt}${mk > hoyMes() ? ' (estimado)' : ''}` : '';
   const mesSig = MESES[+addMes(mk,1).slice(5)-1].toLowerCase();
   const pagoPend = pend.filter(p => p.kind === 'est' || (p.kind === 'mov' && p.m.tipo === 'pago')).reduce((a,p)=>a+p.uyu,0);
   const hayCambio = cuentasDia().some(c => c.monedas.length > 1);
@@ -2332,6 +2358,7 @@ function vInicio(){
     <span class="label">${cerrado ? `Te sobró al cerrar ${MESES[+mk.slice(5) - 1].toLowerCase()}` : 'Te queda a fin de mes'}</span>
     <span class="big num">${fmt(disp)}</span>
     ${notaArr ? `<span class="arrnota">${notaArr}</span>` : ''}
+    ${cambioCierre ? `<span class="arrnota">Con lo que cambiaste después daría ${fmt(cierreHoy)}. <button type="button" class="lnk" data-act="recierre" data-mk="${mk}">Usar ${fmt(cierreHoy)}</button></span>` : ''}
     ${barraSemanas(mk, disp)}
     <div class="hoy num"><span class="label">Sin contar pendientes</span><span class="hv">${fmt(totCj)}</span>
       ${mk >= inicio() ? (() => { // lo que hay hoy en cada cuenta del día a día, en cada moneda (al cierre, si es un mes pasado)
@@ -2857,7 +2884,7 @@ function vAjustes(){
     <p class="note" style="margin:8px 0 0">La primera es la principal: todos los totales se muestran en ella. Actualizá las cotizaciones cuando quieras; cada movimiento guarda la del día en que lo cargaste.</p></section>
   <section class="panel"><h2>Cuentas <span><button class="btn" data-act="ctanew">Agregar</button></span></h2>
     <div class="list">${c.cuentas.length ? c.cuentas.map(a => `<div class="row click" data-act="ctaedit" data-id="${a.id}"><div class="t">${esc(a.nombre)}<span class="tag${a.tipo==='ahorro'?' aho':''}">${a.tipo==='ahorro' ? 'Ahorro' : 'Día a día'}</span></div><div class="m">${a.monedas.map(mo => esc(MON(mo).nombre)).join(', ')}</div><div class="a"><span class="ir" aria-hidden="true">›</span></div></div>`).join('') : '<p class="empty">Agregá al menos una cuenta.</p>'}</div>
-    <div class="filters" style="margin-top:10px"><div class="field" style="flex:1;min-width:0"><label for="s-fecha">Los saldos iniciales son al día</label><input class="inp" id="s-fecha" type="date" value="${esc(c.fechaSaldos || inicio()+'-01')}"></div><button class="btn primary" data-act="fechasaldos" style="align-self:flex-end">Guardar</button></div>
+    <div class="filters" style="margin-top:10px"><div class="field" style="flex:1;min-width:0"><label for="s-fecha">Los saldos iniciales son al día</label><input class="inp" id="s-fecha" type="date" value="${esc(c.fechaSaldos || inicio()+'-01')}"></div><button class="btn" data-act="cerocero" title="Los saldos arrancan el 1 de este mes con lo que de verdad hay en cada cuenta">Arrancar de cero en ${esc(MESES[+hoyMes().slice(5) - 1].toLowerCase())}</button><button class="btn primary" data-act="fechasaldos" style="align-self:flex-end">Guardar</button></div>
     <p class="note" style="margin:8px 0 0">Las del <strong>día a día</strong> (cuenta sueldo, efectivo…) son de donde salen tus gastos: con ellas se calcula lo que te queda a fin de mes. Las de <strong>ahorro</strong> forman tu capital. Cada cuenta puede tener varias monedas y su saldo inicial en cada una.</p></section>
   <section class="panel"><h2>Personas <span><button class="btn" data-act="pernew">Agregar</button></span></h2>
     <div class="list">${PERS().length ? PERS().map(x => { const b = balanceMes(x.id); return `<div class="row click" data-act="peredit" data-id="${x.id}"><div class="t">${esc(x.nombre)}${x.link ? '<span class="pill est">compartido</span>' : ''}</div><div class="m">${Math.abs(b) < 1 ? 'están a mano' : (b > 0 ? 'te debe' : 'le debés') + (d => d ? ' ' + d : '')(txtMon(balanceMesMon(x.id), b > 0 ? 1 : -1))}</div><div class="a num">${Math.abs(b) < 1 ? '' : fmt(Math.abs(b))}</div></div>`; }).join('') : '<p class="empty">Agregá a las personas con las que compartís gastos (tu pareja, amigos, compañeros de casa).</p>'}</div>
@@ -2922,7 +2949,7 @@ function abrirAyuda(){
         <li><em>Ingreso extra</em> (en un ingreso): aguinaldo, bono, venta. Análisis lo muestra aparte para que no infle el ingreso habitual.</li></ul></div>
       <div><h4>3. Cada mes</h4><ul>
         <li>En <strong>Pendientes</strong> aparecen tus gastos recurrentes y el pago estimado de cada tarjeta. Tocá <em>Pagado</em> si fue el monto habitual, o tocá el nombre para poner el monto real. <em>Omitir</em> lo saca solo de este mes.</li>
-        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Pasa recién cuando el mes termina: los meses que vienen no suman nada hasta entonces.</li></ul></div>
+        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Pasa recién cuando el mes termina: los meses que vienen no suman nada hasta entonces. Lo que sobró queda fijo cuando el mes termina: si después cambiás algo de ese mes, el mes cerrado te muestra cuánto daría y elegís si usarlo. Si un mes quedó muy mal cargado, en Ajustes → Cuentas podés <em>Arrancar de cero</em> en el mes actual con lo que de verdad tenés en cada cuenta; lo compartido con otra persona no cambia.</li></ul></div>
       <div><h4>Gastos compartidos</h4><ul>
         <li>En <strong>Ajustes → Personas</strong> agregás con quién compartís gastos. Al cargar un gasto, marcá <em>Compartido</em>, tocá su nombre, elegí quién pagó y qué parte paga cada uno (por defecto, mitad y mitad).</li>
         <li>Si pagaste vos, el gasto sale entero de tu cuenta y la otra persona te debe su parte. Si pagó la otra persona, no toca tus cuentas y le debés la tuya.</li>
@@ -4386,6 +4413,10 @@ document.addEventListener('click', async ev => {
   if (a === 'monedit'){ const m = S.cfg.monedas.find(x => x.id === t.dataset.id); if (m) abrirMoneda(m); return; }
   if (a === 'moncap'){ if (await guardarCfg({monedaCapital: t.dataset.id})) render(); return; }
   if (a === 'pres'){ const v = parseNum($('#c-pres').value); if (!isFinite(v) || v < 0){ toast('Escribí un monto válido'); return; } if (await guardarCfg({presupuesto:v})){ render(); toast('Presupuesto guardado'); } return; }
+  if (a === 'recierre'){ const mk = t.dataset.mk, cs = {...(S.cfg.cierres || {})}; cs[mk] = {v: Math.round(cierreDia(mk) * 100) / 100, desde: desdeSaldos(), f: hoy()}; if (await guardarCfg({cierres: cs})){ render(); toast('Cierre actualizado'); } return; }
+  if (a === 'cerocero'){ abrirCero(); return; }
+  if (a === 'cerook'){ const fecha = `${hoyMes()}-01`, cuentas = S.cfg.cuentas.map(c => { if (!esDia(c.id)) return c; const ini = {...(c.ini || {})}; for (const mo of c.monedas){ const el = $(`#z-${c.id}-${mo}`); if (el){ const n = parseNum(el.value); ini[mo] = isFinite(n) ? n : 0; } } return {...c, ini}; });
+    if (await guardarCfg({fechaSaldos: fecha, cuentas})){ $('#overlay').innerHTML = ''; render(); toast(`Listo: tus cuentas arrancan el ${dia(fecha)} con estos saldos`); } return; }
   if (a === 'fechasaldos'){ const f = $('#s-fecha').value; if (!f){ toast('Elegí una fecha'); return; } if (await guardarCfg({fechaSaldos:f})){ render(); toast('Fecha guardada'); } return; }
   if (a === 'csv'){ exportar(); return; }
   if (a === 'driveconectar'){ conectarDrive(); return; }
