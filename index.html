@@ -870,6 +870,20 @@ function devengado(m, hasta, real){
 }
 const conPersona = (m, pid) => !!m && m.estado !== 'omitido' && (m.saldo === pid || m.cargo === pid || !!(m.split && (m.split.con || []).includes(pid)));
 function efectoPersona(m, pid, hasta){ return enViajeM(m) ? 0 : efectoPersona0(m, pid, hasta); } // lo del viaje se salda dentro del viaje
+// Como con la tarjeta: un gasto compartido de un pago (sin cuotas) que queda después del último pago entre ustedes en un mes ya cerrado
+// se cuenta en la cuenta del mes siguiente (lo de noviembre que no entró en el pago de noviembre se salda en diciembre).
+let _ultPago = {movs:null, m:new Map()};
+function ultimoPagoPer(pid, mk){
+  if (_ultPago.movs !== S.movs) _ultPago = {movs:S.movs, m:new Map()};
+  const k = pid + '|' + mk; if (_ultPago.m.has(k)) return _ultPago.m.get(k);
+  const f = S.movs.filter(m => m.saldo === pid && m.estado === 'pagado' && mesDe(m.fecha) === mk).map(m => m.fecha).sort().pop() || '';
+  _ultPago.m.set(k, f); return f;
+}
+function mesPerP(m, pid){
+  const bm = mesPer(m);
+  if ((m.cuotas|0) > 1 || m.inicioCuotas || isCard(m) || bm >= hoyMes() || bm < inicio() || !m.fecha) return bm;
+  return m.fecha > ultimoPagoPer(pid, bm) ? addMes(bm, 1) : bm;
+}
 function efectoPersona0(m, pid, hasta){
   if (!m || m.estado === 'omitido') return 0;
   // Ingreso que te paga una persona (ej. su parte del alquiler): si te lo pagó, queda a mano; si lo descontaste de lo que le debés, te lo debe
@@ -877,7 +891,7 @@ function efectoPersona0(m, pid, hasta){
   if (m.cargo === pid) return m.estado === 'pagado' && m.compensado ? (m.tipo === 'ingreso' ? toBase(m) : -toBase(m)) : 0; // pagado en efectivo: lo que se debían y el pago se anulan
   if (m.saldo === pid) return m.tipo === 'ingreso' ? -toBase(m) : toBase(m);
   const sp = m.split; if (!sp || !(sp.con || []).includes(pid)) return 0;
-  const tot = toBase(m) * devengado(m, hasta), partes = sp.partes || {};
+  const n1 = Math.max(1, m.cuotas|0 || 1) === 1, tot = toBase(m) * (n1 ? (mesPerP(m, pid) <= (hasta || hoyMes()) ? 1 : 0) : devengado(m, hasta)), partes = sp.partes || {};
   if (sp.pagador === 'yo' || !sp.pagador) return tot * (+partes[pid] || 0) / 100;
   if (sp.pagador === pid) return -tot * (+partes.yo || 0) / 100;
   return 0;
@@ -2451,7 +2465,7 @@ function vMovs(){
   <section class="panel">${pend.length ? `<h2>Registrados${pid ? '' : ` <span class="num">neto ${fmt(tot)}</span>`}</h2>${pid ? '' : desMon(totMon)}` : ''}
     ${items.length ? tabla(items) : `<p class="empty">${pend.length ? 'Todavía no hay nada registrado con este filtro.' : 'No hay movimientos con este filtro.'}</p>`}
   </section>
-  <p class="note">${pid ? `Al lado de los botones, lo que queda entre ustedes este mes: lo que ${nomP} te debe menos lo que le debés, incluidos los recurrentes con ${nomP} que todavía no marcaste. Lo que queda sin saldar en un mes pasa al siguiente, así un pago de este mes puede saldar lo del anterior.` : 'Tocá un pendiente para registrarlo con el monto real. Las compras con tarjeta aparecen en el mes en que se pagan, con una cuota por mes.'}</p>`;
+  <p class="note">${pid ? `Al lado de los botones, lo que queda entre ustedes este mes: lo que ${nomP} te debe menos lo que le debés, incluidos los recurrentes con ${nomP} que todavía no marcaste. Como con la tarjeta, lo compartido de un mes que queda después del último pago entre ustedes se cuenta en el mes siguiente; y si algo queda sin saldar, también pasa al siguiente.` : 'Tocá un pendiente para registrarlo con el monto real. Las compras con tarjeta aparecen en el mes en que se pagan, con una cuota por mes.'}</p>`;
 }
 
 function vCuentas(){
