@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 98; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 99; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2259,6 +2259,18 @@ function abrirCero(){
     <p class="note">Viene completado con lo que calcula la app al cierre de ${esc(nombreMes(ant).toLowerCase())}. Corregilo con lo que dice tu banco.</p>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn primary" data-act="cerook">Arrancar de cero</button></div></form></div>`;
 }
+// Empezar de nuevo: borra tus movimientos, menos lo compartido con otra persona (eso queda como está, en tu app y en la suya)
+const esCompartidoM = m => !!m.sh || PERS().some(x => x.link && x.link.f && vaAlCompartido(m, x.id)) || !!(m.evento && EV(m.evento) && EV(m.evento).sh);
+function abrirBorrarTodo(){
+  const mios = S.movs.filter(m => !esCompartidoM(m)), comp = S.movs.length - mios.length;
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"><form class="sheet anim" role="dialog" aria-modal="true" aria-label="Borrar mis movimientos" novalidate>
+    <header><h3>Borrar mis movimientos</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
+    <p>Se borran <strong>${mios.length}</strong> movimientos tuyos (gastos, ingresos, pagos de tarjeta y movimientos entre cuentas).</p>
+    <p>Quedan <strong>${comp}</strong> compartidos con ${esc(PERS().filter(x => x.link).map(x => x.nombre).join(' y ') || 'otra persona')}, tal como están, en tu app y en la suya. Tus cuentas, tarjetas, recurrentes y categorías no se tocan.</p>
+    <p class="note">No se puede deshacer. Antes, exportá una copia de seguridad (Ajustes → Datos). Después te conviene <em>Arrancar de cero</em> con lo que de verdad tenés en cada cuenta.</p>
+    <label class="check"><input type="checkbox" id="bt-ok"> Entiendo: borrar mis ${mios.length} movimientos</label>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn danger" data-act="borrartodook">Borrar</button></div></form></div>`;
+}
 function banner(){
   if (S.sinGuardar) return `<div class="panel status warn">Este navegador no deja guardar datos (¿modo privado o incógnito?). Lo que cargues se pierde al cerrar la página.</div>`;
   if (driveConectado()){
@@ -2901,7 +2913,7 @@ function vAjustes(){
     <p class="note" style="margin:8px 0 0">La primera es la principal: todos los totales se muestran en ella. Actualizá las cotizaciones cuando quieras; cada movimiento guarda la del día en que lo cargaste.</p></section>
   <section class="panel"><h2>Cuentas <span><button class="btn" data-act="ctanew">Agregar</button></span></h2>
     <div class="list">${c.cuentas.length ? c.cuentas.map(a => `<div class="row click" data-act="ctaedit" data-id="${a.id}"><div class="t">${esc(a.nombre)}<span class="tag${a.tipo==='ahorro'?' aho':''}">${a.tipo==='ahorro' ? 'Ahorro' : 'Día a día'}</span></div><div class="m">${a.monedas.map(mo => esc(MON(mo).nombre)).join(', ')}</div><div class="a"><span class="ir" aria-hidden="true">›</span></div></div>`).join('') : '<p class="empty">Agregá al menos una cuenta.</p>'}</div>
-    <div class="filters" style="margin-top:10px"><div class="field" style="flex:1;min-width:0"><label for="s-fecha">Los saldos iniciales son al día</label><input class="inp" id="s-fecha" type="date" value="${esc(c.fechaSaldos || inicio()+'-01')}"></div><button class="btn" data-act="cerocero" title="Los saldos arrancan el 1 de este mes con lo que de verdad hay en cada cuenta">Arrancar de cero en ${esc(MESES[+hoyMes().slice(5) - 1].toLowerCase())}</button><button class="btn primary" data-act="fechasaldos" style="align-self:flex-end">Guardar</button></div>
+    <div class="filters" style="margin-top:10px"><div class="field" style="flex:1;min-width:0"><label for="s-fecha">Los saldos iniciales son al día</label><input class="inp" id="s-fecha" type="date" value="${esc(c.fechaSaldos || inicio()+'-01')}"></div><button class="btn danger" data-act="borrartodo" title="Borra tus movimientos, menos los compartidos">Borrar mis movimientos</button><button class="btn" data-act="cerocero" title="Los saldos arrancan el 1 de este mes con lo que de verdad hay en cada cuenta">Arrancar de cero en ${esc(MESES[+hoyMes().slice(5) - 1].toLowerCase())}</button><button class="btn primary" data-act="fechasaldos" style="align-self:flex-end">Guardar</button></div>
     <p class="note" style="margin:8px 0 0">Las del <strong>día a día</strong> (cuenta sueldo, efectivo…) son de donde salen tus gastos: con ellas se calcula lo que te queda a fin de mes. Las de <strong>ahorro</strong> forman tu capital. Cada cuenta puede tener varias monedas y su saldo inicial en cada una.</p></section>
   <section class="panel"><h2>Personas <span><button class="btn" data-act="pernew">Agregar</button></span></h2>
     <div class="list">${PERS().length ? PERS().map(x => { const b = balanceMes(x.id); return `<div class="row click" data-act="peredit" data-id="${x.id}"><div class="t">${esc(x.nombre)}${x.link ? '<span class="pill est">compartido</span>' : ''}</div><div class="m">${Math.abs(b) < 1 ? 'están a mano' : (b > 0 ? 'te debe' : 'le debés') + (d => d ? ' ' + d : '')(txtMon(balanceMesMon(x.id), b > 0 ? 1 : -1))}</div><div class="a num">${Math.abs(b) < 1 ? '' : fmt(Math.abs(b))}</div></div>`; }).join('') : '<p class="empty">Agregá a las personas con las que compartís gastos (tu pareja, amigos, compañeros de casa).</p>'}</div>
@@ -2966,7 +2978,7 @@ function abrirAyuda(){
         <li><em>Ingreso extra</em> (en un ingreso): aguinaldo, bono, venta. Análisis lo muestra aparte para que no infle el ingreso habitual.</li></ul></div>
       <div><h4>3. Cada mes</h4><ul>
         <li>En <strong>Pendientes</strong> aparecen tus gastos recurrentes y el pago estimado de cada tarjeta. Tocá <em>Pagado</em> si fue el monto habitual, o tocá el nombre para poner el monto real. <em>Omitir</em> lo saca solo de este mes.</li>
-        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Pasa recién cuando el mes termina: los meses que vienen no suman nada hasta entonces. Lo que sobró queda fijo cuando el mes termina: si después cambiás algo de ese mes, el mes cerrado te muestra cuánto daría y elegís si usarlo. Si un mes quedó muy mal cargado, en Ajustes → Cuentas podés <em>Arrancar de cero</em> en el mes actual con lo que de verdad tenés en cada cuenta; lo compartido con otra persona no cambia.</li></ul></div>
+        <li><strong>Te queda a fin de mes</strong> es lo que entra a tus cuentas del día a día, menos lo que sale y lo que pasás a ahorro, contando lo pendiente. Lo que sobra en tus cuentas del día a día al cerrar un mes pasa al siguiente: ese mes lo muestra como <em>Te sobró al cerrar</em>, y el mes siguiente lo suma (“Incluye $ … que sobró en noviembre”). Pasa recién cuando el mes termina: los meses que vienen no suman nada hasta entonces. Lo que sobró queda fijo cuando el mes termina: si después cambiás algo de ese mes, el mes cerrado te muestra cuánto daría y elegís si usarlo. Si un mes quedó muy mal cargado, en Ajustes → Cuentas podés <em>Arrancar de cero</em> en el mes actual con lo que de verdad tenés en cada cuenta; lo compartido con otra persona no cambia. Si la app quedó muy desordenada, <em>Borrar mis movimientos</em> (Ajustes → Cuentas) borra todo lo tuyo menos lo compartido con otra persona, que queda como está en las dos apps; después arrancás de cero con tus saldos reales.</li></ul></div>
       <div><h4>Gastos compartidos</h4><ul>
         <li>En <strong>Ajustes → Personas</strong> agregás con quién compartís gastos. Al cargar un gasto, marcá <em>Compartido</em>, tocá su nombre, elegí quién pagó y qué parte paga cada uno (por defecto, mitad y mitad).</li>
         <li>Si pagaste vos, el gasto sale entero de tu cuenta y la otra persona te debe su parte. Si pagó la otra persona, no toca tus cuentas y le debés la tuya.</li>
@@ -4432,6 +4444,11 @@ document.addEventListener('click', async ev => {
   if (a === 'pres'){ const v = parseNum($('#c-pres').value); if (!isFinite(v) || v < 0){ toast('Escribí un monto válido'); return; } if (await guardarCfg({presupuesto:v})){ render(); toast('Presupuesto guardado'); } return; }
   if (a === 'recierre'){ const mk = t.dataset.mk, cs = {...(S.cfg.cierres || {})}; cs[mk] = {v: Math.round(cierreDia(mk) * 100) / 100, desde: desdeSaldos(), f: hoy()}; if (await guardarCfg({cierres: cs})){ render(); toast('Cierre actualizado'); } return; }
   if (a === 'cerocero'){ abrirCero(); return; }
+  if (a === 'borrartodo'){ abrirBorrarTodo(); return; }
+  if (a === 'borrartodook'){ if (!$('#bt-ok')?.checked){ toast('Tildá "Entiendo" para confirmar'); return; }
+    const mios = S.movs.filter(m => !esCompartidoM(m)); t.disabled = true; t.textContent = 'Borrando…'; let n = 0;
+    try { for (const m of mios){ await S.db.collection(COL.movs).doc(m.id).delete(); n++; } } catch(e){ registrarError('Borrar mis movimientos', e, 'No se pudo borrar todo'); }
+    $('#overlay').innerHTML = ''; render(); toast(`Se borraron ${n} movimientos. Ahora arrancá de cero con tus saldos`); setTimeout(abrirCero, 600); return; }
   if (a === 'cerook'){ const fecha = `${hoyMes()}-01`, cuentas = S.cfg.cuentas.map(c => { if (!esDia(c.id)) return c; const ini = {...(c.ini || {})}; for (const mo of c.monedas){ const el = $(`#z-${c.id}-${mo}`); if (el){ const n = parseNum(el.value); ini[mo] = isFinite(n) ? n : 0; } } return {...c, ini}; });
     if (await guardarCfg({fechaSaldos: fecha, cuentas})){ $('#overlay').innerHTML = ''; render(); toast(`Listo: tus cuentas arrancan el ${dia(fecha)} con estos saldos`); } return; }
   if (a === 'fechasaldos'){ const f = $('#s-fecha').value; if (!f){ toast('Elegí una fecha'); return; } if (await guardarCfg({fechaSaldos:f})){ render(); toast('Fecha guardada'); } return; }
