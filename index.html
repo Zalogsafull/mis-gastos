@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 104; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 105; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -957,6 +957,76 @@ function textoResumenPersona(pid, mk){
   partes.push('', Math.abs(bal) < 1 ? '*Resultado: estamos a mano* 👌' : bal > 0 ? `*Resultado: me debés ${plata(bal)}*` : `*Resultado: te debo ${plata(bal)}*`);
   return partes.join('\n');
 }
+// Estado de cuenta con una persona: cada movimiento que cambió el saldo, mes a mes desde que usás la app, con el saldo acumulado en cada moneda.
+// Usa las mismas cuentas que el saldo (enMesPer + recurrentes con esa persona), así el último saldo es el mismo que muestra la app.
+function filasEstado(pid){
+  const out = [], acum = {};
+  for (const mk of mesesEntre(inicio(), addMes(hoyMes(), 1))){
+    const filas = [];
+    for (const m of S.movs){ const v = enMesPer(m, pid, mk); if (Math.abs(v) >= 0.005) filas.push({m, mon: m.moneda || monP().id, nat: natDe(m, v)}); }
+    filas.sort((a, b) => (a.m.fecha || '').localeCompare(b.m.fecha || '') || (a.m.creado || 0) - (b.m.creado || 0));
+    for (const o of obligaciones(pid, mk)) filas.push({p: o.p, mon: o.p.moneda || monP().id, nat: (o.p.tipo === 'ingreso' ? 1 : -1) * (o.p.monto || 0)});
+    for (const f of filas){ sumMon(acum, f.mon, f.nat); f.saldo = {...acum}; }
+    if (filas.length) out.push({mk, filas, saldo: {...acum}});
+  }
+  return out;
+}
+// "te debe $ 1.200 · le debés US$ 59" (o "a mano")
+function txtSaldoPer(t){
+  const ks = Object.keys(t).filter(k => Math.abs(t[k]) >= (esPpal(k) ? 0.5 : 0.005));
+  if (!ks.length) return 'a mano';
+  const orden = S.cfg.monedas.map(m => m.id); ks.sort((a, b) => (esPpal(b) - esPpal(a)) || orden.indexOf(a) - orden.indexOf(b));
+  return ks.map(k => `${t[k] > 0 ? 'te debe' : 'le debés'} <span class="nw">${fmtEn(Math.abs(t[k]), k)}</span>`).join(' · ');
+}
+function etiquetaEstado(f, pid){
+  if (f.p) return `${f.p.nombre} · de todos los meses, sin registrar`;
+  const m = f.m, n = Math.max(1, m.cuotas|0 || 1);
+  const que = m.saldo === pid ? (m.sinPlata ? 'Ajuste, no mueve plata' : m.tipo === 'ingreso' ? 'Te pagó' : 'Le pagaste')
+    : m.cargo === pid ? (m.tipo === 'ingreso' ? 'Recurrente que te debe' : 'Recurrente que le debés')
+    : m.split && m.split.modo === 'prestado' ? 'Préstamo' : m.sinPlata ? 'Deuda de antes' : pagoOtro(m) ? `Pagó ${esc(nomPer(pid))}` : 'Pagaste vos';
+  const f2 = m.fecha ? `${m.fecha.slice(8,10)}/${m.fecha.slice(5,7)}` : '';
+  return `${f2} · ${que}${n > 1 ? ` · cuota de ${n}` : ''}${isCard(m) ? ' · ' + esc(nomTj(m.tarjeta)) : ''}`;
+}
+function abrirEstado(pid){
+  const meses = filasEstado(pid).reverse(), nom = esc(nomPer(pid));
+  const cuerpo = meses.length ? meses.map(g => `<h4 class="label" style="margin:16px 0 2px">${esc(nombreMes(g.mk))}${g.mk === hoyMes() ? ' · en curso' : ''}</h4>
+    <p class="note num" style="margin:0 0 4px">Al ${g.mk === hoyMes() ? 'día de hoy' : 'cerrar el mes'}: ${txtSaldoPer(g.saldo)}</p>
+    <div class="list">${g.filas.map(f => `<div class="row${f.m ? ' click' : ''}"${f.m ? ` data-act="edit" data-id="${f.m.id}"` : ''}><div class="t">${esc(f.m ? (f.m.concepto || (f.m.saldo ? 'Pago' : 'Gasto')) : f.p.nombre)}</div><div class="m">${etiquetaEstado(f, pid)}</div><div class="a num ${f.nat > 0 ? 'pos' : ''}">${f.nat > 0 ? '+' : '−'}${fmtEn(Math.abs(f.nat), f.mon)}<small class="m" style="display:block;font-weight:400">${txtSaldoPer(f.saldo)}</small></div></div>`).join('')}</div>`).join('')
+    : `<p class="empty">Todavía no hay movimientos con ${nom}.</p>`;
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"><div class="sheet anim" id="ecsheet" role="dialog" aria-modal="true" aria-label="Estado de cuenta con ${nom}">
+    <header><h3>Estado de cuenta con ${nom}</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
+    <p class="note" style="margin:0">Cada movimiento que cambió lo que se deben, del más nuevo al más viejo por mes. <strong>+</strong> suma a lo que ${nom} te debe; <strong>−</strong> suma a lo que le debés. Debajo de cada monto, cómo quedó la cuenta. Tocá uno para abrirlo.</p>
+    ${cuerpo}
+  </div></div>`;
+}
+// Un cambio en un mes que ya terminó cambia lo que pasó al mes actual con esa persona (como pasó con noviembre).
+// Devuelve el aviso a mostrar antes de guardar o borrar, o '' si no cambia nada de meses cerrados.
+function avisoCerrado(viejo, nuevo){
+  const hoy = hoyMes(), ult = addMes(hoy, -1), ant = addMes(inicio(), -1);
+  if (inicio() >= hoy) return '';
+  const avisos = [];
+  for (const x of PERS()){
+    if (!conPersona(viejo, x.id) && !conPersona(nuevo, x.id)) continue;
+    const d = {}; let base = 0;
+    for (const [m, sg] of [[viejo, -1], [nuevo, 1]]){ if (!m) continue; const v = sg * (efectoPersona(m, x.id, ult) - efectoPersona(m, x.id, ant)); if (Math.abs(v) >= 0.005) base += v; }
+    if (Math.abs(base) < 1) continue; // no toca meses que ya terminaron
+    for (const [m, sg] of [[viejo, -1], [nuevo, 1]]){ if (!m) continue; const v = sg * (efectoPersona(m, x.id, hoy) - efectoPersona(m, x.id, ant)); if (Math.abs(v) >= 0.005) sumMon(d, m.moneda, natDe(m, v)); } // lo que cambia la cuenta de hoy (cerrados + este mes)
+    const t0 = balanceMesMon(x.id, hoy), t1 = {...t0}; for (const [k, v] of Object.entries(d)) sumMon(t1, k, v);
+    avisos.push(`la cuenta de hoy con <strong>${esc(x.nombre)}</strong> pasa de ${txtSaldoPer(t0)} a ${txtSaldoPer(t1)}`);
+  }
+  return avisos.length ? `Esto cambia un mes que ya terminó: ${avisos.join('; ')}. Si ya habían saldado ese mes, la diferencia queda como deuda nueva.` : '';
+}
+// Muestra el aviso en el formulario; devuelve true si hay que esperar la confirmación (segundo toque)
+function pedirConfirmCerrado(sheet, clave, html){
+  const prev = sheet && sheet.querySelector('.avcerrado');
+  if (!html){ prev?.remove(); return false; }
+  if (sheet.dataset.okCerrado === clave) return false;
+  sheet.dataset.okCerrado = clave;
+  const el = prev || document.createElement('p'); el.className = 'panel status warn avcerrado'; el.style.margin = '8px 0'; el.innerHTML = html + ' <strong>Tocá de nuevo para confirmar.</strong>';
+  if (!prev){ const ac = sheet.querySelector('.actions'); ac ? ac.before(el) : sheet.append(el); }
+  el.scrollIntoView({block:'nearest'}); toast('Cambia un mes que ya terminó: mirá el aviso y tocá de nuevo para confirmar');
+  return true;
+}
 function abrirCompartir(pid){
   const txt = textoResumenPersona(pid, S.mes), x = PER(pid), tel = (x && x.tel || '').replace(/\D/g, '');
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"><div class="sheet anim" id="csheet" role="dialog" aria-modal="true" aria-label="Compartir resumen">
@@ -991,7 +1061,9 @@ const mesesEntre = (a, b) => { const r = []; for (let m = a; m < b; m = addMes(m
 const arrastrePer = (pid, mk) => (mk || hoyMes()) > hoyMes() ? 0 : mesesEntre(inicio(), mk || hoyMes()).filter(m => m < hoyMes()).reduce((a, m) => a + balanceMesSolo(pid, m), 0); // solo de meses que ya terminaron
 // Si en cada moneda quedan en cero, están a mano: la diferencia de cotización entre lo que se cargó en dólares un día y otro no es una deuda
 const monEnCero = t => Object.entries(t).every(([k, v]) => Math.abs(v) < (esPpal(k) ? 0.5 : 0.005));
-const balanceMes = (pid, mk) => { mk = mk || hoyMes(); const b = balanceMesSolo(pid, mk) + arrastrePer(pid, mk); return Math.abs(b) >= 1 && monEnCero(balanceMesMon(pid, mk)) ? 0 : b; };
+// Cada deuda se cobra en su moneda: el total en pesos es lo que se debe en cada moneda, pasado con la cotización de hoy (solo referencia).
+// Así, si los dólares ya están saldados, la diferencia de cotización entre el día del gasto y el del pago no aparece como deuda en pesos.
+const balanceMes = (pid, mk) => { mk = mk || hoyMes(); const t = balanceMesMon(pid, mk); if (monEnCero(t)) return 0; return Object.entries(t).reduce((a, [k, v]) => a + v * (esPpal(k) ? 1 : (tasaDe(k) || 0)), 0); };
 function balanceMesMon(pid, mk){ mk = mk || hoyMes(); const t = balanceMesMonSolo(pid, mk); if (mk <= hoyMes()) for (const m of mesesEntre(inicio(), mk).filter(m => m < hoyMes())) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); return t; }
 // Texto chico: "incluye $ 2.663 de noviembre" o, en un mes cerrado, "pasó a diciembre"
 function notaArrastrePer(pid, mk){
@@ -999,7 +1071,8 @@ function notaArrastrePer(pid, mk){
   if (mk < hoyMes() && Math.abs(b) >= 1) return `pasó a ${sig}`;
   if (Math.abs(arr) < 1 || Math.abs(b) < 1) return '';
   const de = mesesEntre(inicio(), mk).filter(m => m < hoyMes() && Math.abs(balanceMesSolo(pid, m)) >= 1);
-  return `${(arr > 0) === (b > 0) ? 'incluye' : 'descontados'} ${fmt(Math.abs(arr))} de ${de.length === 1 && de[0] === ant ? MESES[+ant.slice(5) - 1].toLowerCase() : 'meses anteriores'}`;
+  const t = {}; for (const m of de) for (const [k, v] of Object.entries(balanceMesMonSolo(pid, m))) sumMon(t, k, v); // lo que viene de antes, en cada moneda
+  return `de ${de.length === 1 && de[0] === ant ? MESES[+ant.slice(5) - 1].toLowerCase() : 'meses anteriores'}: ${txtSaldoPer(t)}`;
 }
 // En Pendientes del mes: lo que le debés a cada persona hasta ese mes (tu parte de lo que pagó, cuotas incluidas)
 function pendientesPersonas(mk, list){ if (mk < hoyMes()) return list; for (const x of PERS()){ const b = balancePersona(x.id, mk) - balancePersona(x.id, addMes(mk, -1)) + arrastrePer(x.id, mk); if (Math.abs(b) >= 1 && monEnCero(balanceMesMon(x.id, mk))) continue; if (b <= -1) list.push({kind:'per', persona:x.id, monto:Math.round(-b), uyu:-b}); else if (b >= 1) list.push({kind:'cob', persona:x.id, monto:Math.round(b), uyu:b}); } return list; }
@@ -2566,7 +2639,7 @@ function vMovs(){
     ${PERS().length ? `<span class="note">Personas</span><div class="chips fila">${PERS().map(x => ch('persona:'+x.id, x.nombre)).join('')}</div>` : ''}
   </div>
   <div class="filters" style="align-items:center"><input class="inp" id="q" type="search" placeholder="Buscar concepto" value="${esc(S.q)}" aria-label="Buscar concepto">${pid ? '' : `<span class="note num resmovs">${items.length} registrados${pend.length ? ` · ${pend.length} pendientes` : ''} · neto ${totMon ? totMon + ' = ' : ''}${fmt(tot)}</span>`}</div>
-  ${pid ? `<div class="chips" style="margin-bottom:12px;align-items:center"><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="recibi" data-v="${balP > 0 ? Math.round(balP) : ''}">${nomP} me pagó</button><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="pague" data-v="${balP < 0 ? Math.round(-balP) : ''}">Le pagué a ${nomP}</button><button class="btn" data-act="compartir" data-p-id="${pid}" aria-label="Compartir el resumen del mes con ${nomP}">Compartir</button>${Math.abs(balP) >= 1 ? `<button class="btn" data-act="amano" data-p-id="${pid}" title="Deja la cuenta en cero con un ajuste que no mueve plata">Quedamos a mano</button>` : ''}<span class="netoper num ${balP >= 1 ? 'pos' : ''}">${Math.abs(balP) < 1 ? `Con ${nomP}: a mano` : balP > 0 ? `${nomP} te debe ${balMon ? balMon + ' = ' : ''}${fmt(balP)}` : `Le debés ${balMon ? balMon + ' = ' : ''}${fmt(-balP)}`}${balNota ? `<small class="arrnota">${balNota}</small>` : ''}</span></div>` : ''}
+  ${pid ? `<div class="chips" style="margin-bottom:12px;align-items:center"><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="recibi" data-v="${balP > 0 ? Math.round(balP) : ''}">${nomP} me pagó</button><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="pague" data-v="${balP < 0 ? Math.round(-balP) : ''}">Le pagué a ${nomP}</button><button class="btn" data-act="estado" data-p-id="${pid}">Estado de cuenta</button><button class="btn" data-act="compartir" data-p-id="${pid}" aria-label="Compartir el resumen del mes con ${nomP}">Compartir</button>${Math.abs(balP) >= 1 ? `<button class="btn" data-act="amano" data-p-id="${pid}" title="Deja la cuenta en cero con un ajuste que no mueve plata">Quedamos a mano</button>` : ''}<span class="netoper num ${balP >= 1 ? 'pos' : ''}">${Math.abs(balP) < 1 ? `Con ${nomP}: a mano` : balP > 0 ? `${nomP} te debe ${balMon ? balMon + ' = ' : ''}${fmt(balP)}` : `Le debés ${balMon ? balMon + ' = ' : ''}${fmt(-balP)}`}${balNota ? `<small class="arrnota">${balNota}</small>` : ''}</span></div>` : ''}
   ${pend.length ? `<section class="panel"><h2>Pendientes <span class="num">${fmt(totPend)}</span></h2>${desMon(pendMon)}${tabla(pend)}</section>` : ''}
   <section class="panel">${pend.length ? `<h2>Registrados${pid ? '' : ` <span class="num">neto ${fmt(tot)}</span>`}</h2>${pid ? '' : desMon(totMon)}` : ''}
     ${items.length ? tabla(items) : `<p class="empty">${pend.length ? 'Todavía no hay nada registrado con este filtro.' : 'No hay movimientos con este filtro.'}</p>`}
@@ -3164,6 +3237,19 @@ function partesIguales(){ if (F.split) F.split.editados = []; if (F.split.modo =
 const checkInv = () => F.tipo === 'gasto' && !F.saldo && !(F.plantilla && sumaInv({plantilla:F.plantilla})) ? `<label class="check" title="Suma a la gráfica de inversiones. Si lo pagás desde una cuenta de ahorro, no cuenta como gasto del mes"><input type="checkbox" id="f-suminv" ${F.sumaInv ? 'checked' : ''}> Es inversión</label>` : '';
 // Compartido con una persona: una sola pregunta, "¿Qué pasó?", en palabras simples. Con varias personas: con quién, quién pagó y la parte de cada uno.
 const quePasoDe = () => F.tipo === 'gasto' && F.saldo && !F.split ? (F.sinPlata ? 'antes' : 'plata') : !F.split ? '' : F.split.modo === 'prestado' ? 'yo-otro' : F.split.modo === 'pedido' ? 'otro-yo' : (F.split.pagador || 'yo') === 'yo' ? 'yo-dos' : 'otro-dos';
+// División habitual: lo que más usaste en los últimos 10 gastos divididos con esa persona (al menos 3 veces), y la persona con la que más compartís últimamente
+function divHab(pid){
+  const xs = S.movs.filter(m => m.split && m.split.modo === 'div' && (m.split.con || []).length === 1 && m.split.con[0] === pid && m.split.partes && isFinite(+m.split.partes.yo))
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 10);
+  const c = {}; for (const m of xs){ const k = Math.round(+m.split.partes.yo * 100) / 100; c[k] = (c[k] || 0) + 1; }
+  const [k, n] = Object.entries(c).sort((a, b) => b[1] - a[1])[0] || []; return n >= 3 && +k !== 50 ? +k : null;
+}
+function personaHab(){
+  const c = {}; S.movs.filter(m => (m.split && (m.split.con || []).length) || m.saldo).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 20)
+    .forEach(m => { const id = m.split && m.split.con && m.split.con.length ? m.split.con[0] : m.saldo; if (PER(id)) c[id] = (c[id] || 0) + 1; });
+  return (Object.entries(c).sort((a, b) => b[1] - a[1])[0] || [])[0] || null;
+}
+function aplicarHab(){ if (!F.split || F.split.modo !== 'div' || F.split.con.length !== 1) return; const pid = F.split.con[0], yo = divHab(pid); if (yo != null){ F.split.partes = {yo, [pid]: Math.round((100 - yo) * 1e6) / 1e6}; } }
 function bloqueDividir(){
   const saldoP = F.tipo === 'gasto' && F.saldo && !F.split ? F.saldo : null;
   const sp = F.split, abierto = !!(sp || F.splitOpen || saldoP), modo = (sp && sp.modo) || F.splitModo || 'div', con = sp ? sp.con : saldoP ? [saldoP] : [];
@@ -3178,7 +3264,8 @@ function bloqueDividir(){
       .map(([v, l]) => `<button type="button" class="chip" data-f="quePaso" data-v="${v}" aria-pressed="${quePasoDe() === v}">${l}</button>`).join('')}</div>
       <span class="note">¿${n} te dio plata? Cargalo como Ingreso.</span></div>`;
     if (sp && modo === 'div') h += `<div class="field"><span class="label">Parte de cada uno</span><input type="range" class="rango" id="f-pt-rng" min="0" max="100" step="5" value="${esc(String(sp.partes.yo ?? 50))}" aria-label="Tu parte en porcentaje">
-        <div class="rango-lbl num"><span>Yo <b id="f-pt-yo">${dec(sp.partes.yo ?? 50)} %</b></span><span>${n} <b id="f-pt-otro">${dec(sp.partes[con[0]] ?? 50)} %</b></span></div></div>
+        <div class="rango-lbl num"><span>Yo <b id="f-pt-yo">${dec(Math.round((sp.partes.yo ?? 50) * 100) / 100)} %</b></span><span>${n} <b id="f-pt-otro">${dec(Math.round((sp.partes[con[0]] ?? 50) * 100) / 100)} %</b></span></div>
+        <div class="field" style="margin:8px 0 0"><label for="f-pt-mio">O escribí tu parte en ${esc(monLbl(F.moneda))}</label><input class="inp" id="f-pt-mio" inputmode="decimal" autocomplete="off" value="${esc(sp.miTxt || '')}" placeholder="${(() => { const t = parseNum(F.montoTxt); return isFinite(t) && t > 0 ? dec(Math.round(t * (sp.partes.yo ?? 50)) / 100) : 'Ej. 600'; })()}"></div></div>
       <div class="field" hidden><div class="ini">${[['yo','Yo']].concat(con.map(id => [id, nomPer(id)])).map(([id, nn]) => `<input class="inp" id="f-pt-${id}" data-parte="${id}" inputmode="decimal" value="${esc(dec(sp.partes[id] ?? 0))}" aria-label="${esc(nn)}">`).join('')}</div></div>`;
   } else if (con.length && sp){
     h += `<div class="field"><span class="label">¿Quién pagó?</span>${chipsDe('f', 'pagador', [['yo', 'Yo']].concat(con.map(id => [id, nomPer(id)])), sp.pagador || 'yo')}</div>
@@ -3316,6 +3403,8 @@ async function enviarForm(){
   const cubrir = !F.id && data.saldo && !data.sinPlata && data.estado === 'pagado' && (data.tipo === 'ingreso' || data.tipo === 'gasto')
     ? (() => { const b = balanceMes(data.saldo, mkF); return elegirCubiertos(data.saldo, mkF, data.tipo, toBase(data) + extras.reduce((a, x) => a + toBase(x), 0), data.tipo === 'ingreso' ? b : -b); })() : [];
   if (cubrir.length) data.cubre = cubreDe(cubrir, data); // el total del pago queda informativo: lo cubierto entra como esos recurrentes
+  { const viejo = F.id ? S.movs.find(x => x.id === F.id) : null, av = avisoCerrado(viejo, {...(viejo || {}), ...data});
+    if (pedirConfirmCerrado($('#sheet'), 'g:' + JSON.stringify(data), av)) return; }
   const ok = await guardar(F.id, data);
   if (!ok) return;
   for (const x of extras) await guardar(null, x); // un pago por cada moneda
@@ -4243,7 +4332,7 @@ document.addEventListener('click', async ev => {
       F.medioOtro = null;
       if (v === 'plata' || v === 'antes'){ F.split = null; F.splitOpen = false; F.saldo = pid; F.sinPlata = v === 'antes'; }
       else { F.saldo = null; F.sinPlata = false; const modo = v === 'yo-otro' ? 'prestado' : v === 'otro-yo' ? 'pedido' : 'div'; F.splitModo = modo; F.splitOpen = true;
-        F.split = {con:[pid], pagador: v.startsWith('otro') ? pid : 'yo', partes:{}, modo}; partesIguales(); if (modo === 'div') F.split.pagador = v.startsWith('otro') ? pid : 'yo';
+        F.split = {con:[pid], pagador: v.startsWith('otro') ? pid : 'yo', partes:{}, modo}; partesIguales(); aplicarHab(); if (modo === 'div') F.split.pagador = v.startsWith('otro') ? pid : 'yo';
         if (F.split.pagador !== 'yo'){ F.tarjeta = null; } else if (!F.tarjeta) F.cuotas = 1; } } }
     else if (k === 'medioOtro'){ F.medioOtro = F.medioOtro === v ? null : v; }
     else if (k === 'split' && F.tipo === 'gasto' && F.saldo && !F.split){ F.saldo = F.saldo === v ? null : v; F.medioOtro = null; if (!F.saldo) F.splitOpen = true; }
@@ -4251,7 +4340,7 @@ document.addEventListener('click', async ev => {
       if (!F.split) F.split = {con:[], pagador:'yo', partes:{}, modo: F.splitModo || 'div'};
       if (F.split.modo === 'prestado' || F.split.modo === 'pedido') F.split.con = F.split.con.includes(v) ? [] : [v];
       else F.split.con = F.split.con.includes(v) ? F.split.con.filter(x => x !== v) : F.split.con.concat([v]);
-      if (!F.split.con.length){ F.splitModo = F.split.modo; F.split = null; F.splitOpen = true; } else { if (F.split.pagador !== 'yo' && !F.split.con.includes(F.split.pagador)) F.split.pagador = 'yo'; partesIguales(); if (F.split.modo === 'pedido') F.tarjeta = null; }
+      if (!F.split.con.length){ F.splitModo = F.split.modo; F.split = null; F.splitOpen = true; } else { if (F.split.pagador !== 'yo' && !F.split.con.includes(F.split.pagador)) F.split.pagador = 'yo'; partesIguales(); aplicarHab(); if (F.split.modo === 'pedido') F.tarjeta = null; }
     }
     else if (k === 'splitModo'){ F.splitModo = v; if (F.split){ F.split.modo = v; if (v === 'prestado'){ F.split.con = F.split.con.slice(0, 1); F.split.pagador = 'yo'; } else if (v === 'pedido'){ F.split.con = F.split.con.slice(0, 1); F.tarjeta = null; } else if (F.split.pagador !== 'yo' && !F.split.con.includes(F.split.pagador)) F.split.pagador = 'yo'; partesIguales(); } }
     else if (k === 'pagador'){ F.split.pagador = v; if (v !== 'yo') F.tarjeta = null; else if (!F.tarjeta) F.cuotas = 1; }
@@ -4373,7 +4462,7 @@ document.addEventListener('click', async ev => {
   if (a === 'mdel' && M.plRef){ if (!armar(t)) return; if (await guardarEnPlanilla(M.plRef.mk, M.plRef.idx, null)){ cerrar(); toast('Movimiento borrado'); } return; }
   if (a === 'del' && F.plRef){ if (!armar(t)) return; if (await guardarEnPlanilla(F.plRef.mk, F.plRef.idx, null)){ cerrar(); toast('Movimiento borrado'); } return; }
   if (a === 'mdel'){ if (!armar(t)) return; if (await borrar(COL.movs, M.id)){ cerrar(); toast('Movimiento borrado'); } return; }
-  if (a === 'del'){ if (!armar(t)) return; if (await borrar(COL.movs, F.id)){ cerrar(); toast('Movimiento borrado'); } return; }
+  if (a === 'del'){ if (!t.dataset.armed){ const av = avisoCerrado(S.movs.find(x => x.id === F.id), null); if (av) pedirConfirmCerrado($('#sheet'), 'd:' + F.id, av); } if (!armar(t)) return; if (await borrar(COL.movs, F.id)){ cerrar(); toast('Movimiento borrado'); } return; }
   if (a === 'pdel'){ if (!armar(t)) return; if (await borrar(COL.plant, P.id)){ cerrar(); toast('Borrado'); } return; }
   if (a === 'kdel'){
     if (usaCuenta(A.id)){ toast('Esta cuenta tiene movimientos. Podés cambiarle el nombre, pero no borrarla.'); return; }
@@ -4437,6 +4526,7 @@ document.addEventListener('click', async ev => {
     nuevoForm({...b, estado:'pagado', }); return;
   }
   if (a === 'compartir'){ abrirCompartir(t.dataset.pId); return; }
+  if (a === 'estado'){ abrirEstado(t.dataset.pId); return; }
   if (a === 'recver'){ verVersiones(); return; }
   if (a === 'recrev'){ compararVersion(t.dataset.r, t); return; }
   if (a === 'recok'){ aplicarRecuperar(t); return; }
@@ -4519,7 +4609,7 @@ document.addEventListener('change', ev => {
   if (ev.target.id === 'f-saldames' && F){ leerForm(); F.saldaMes = ev.target.checked; abrirHoja(true); return; }
   if (ev.target.id === 'f-comp' && F){
     leerForm();
-    if (ev.target.checked){ F.splitOpen = true; F.splitModo = F.splitModo || 'div'; if (PERS().length === 1){ F.split = {con:[PERS()[0].id], pagador:'yo', partes:{}, modo:F.splitModo}; partesIguales(); } }
+    if (ev.target.checked){ F.splitOpen = true; F.splitModo = F.splitModo || 'div'; const ph = PERS().length === 1 ? PERS()[0].id : personaHab(); if (ph){ F.split = {con:[ph], pagador:'yo', partes:{}, modo:F.splitModo}; partesIguales(); aplicarHab(); } }
     else { F.split = null; F.splitOpen = false; if (F.tipo === 'gasto') F.saldo = null; F.medioOtro = null; if (!F.tarjeta) F.cuotas = 1; }
     abrirHoja(true); return;
   } if (ev.target.id === 'imp-file' && ev.target.files && ev.target.files[0]) leerCopia(ev.target.files[0]); });
@@ -4527,9 +4617,20 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'rg-nueva' && RG){ RG.nueva = ev.target.value; const b = $('[data-act="rgok"]'); if (b) b.textContent = 'Pasar a ' + (RG.nueva.trim() || 'categoría nueva'); return; }
   if (ev.target.id === 'f-monto') actualizarConv();
   if (ev.target.id === 'e-monto' && E) updEv();
+  if (F && F.split && (ev.target.id === 'f-pt-mio' || (ev.target.id === 'f-monto' && $('#f-pt-mio')))){
+    const mi = $('#f-pt-mio'), tot = parseNum($('#f-monto')?.value), v = parseNum(mi.value); F.split.miTxt = mi.value;
+    if (isFinite(tot) && tot > 0 && isFinite(v) && v >= 0 && v <= tot){
+      const pct = Math.round(v / tot * 100 * 1e6) / 1e6, ins = [...document.querySelectorAll('[data-parte]')];
+      ins.forEach(i => i.value = dec(i.dataset.parte === 'yo' ? pct : Math.round((100 - pct) * 1e6) / 1e6));
+      const rg = $('#f-pt-rng'); if (rg) rg.value = pct;
+      if ($('#f-pt-yo')) $('#f-pt-yo').textContent = dec(Math.round(pct * 100) / 100) + ' %'; if ($('#f-pt-otro')) $('#f-pt-otro').textContent = dec(Math.round((100 - pct) * 100) / 100) + ' %';
+    } else if (!mi.value.trim() && isFinite(tot) && tot > 0) mi.placeholder = dec(Math.round(tot * (+F.split.partes.yo || 0)) / 100);
+    leerForm(); pintarSplit(); if (ev.target.id === 'f-pt-mio') return;
+  }
   if (F && F.split && (ev.target.id === 'f-pt-rng' || ev.target.dataset.parte)){
+    const mi = $('#f-pt-mio'); if (mi){ mi.value = ''; F.split.miTxt = ''; }
     const ins = [...document.querySelectorAll('[data-parte]')];
-    if (ev.target.id === 'f-pt-rng'){ const v = +ev.target.value; ins.forEach(i => i.value = dec(i.dataset.parte === 'yo' ? v : 100 - v)); }
+    if (ev.target.id === 'f-pt-rng'){ const v = +ev.target.value; ins.forEach(i => i.value = dec(i.dataset.parte === 'yo' ? v : 100 - v)); const tot = parseNum($('#f-monto')?.value); if (mi && isFinite(tot) && tot > 0) mi.placeholder = dec(Math.round(tot * v) / 100); }
     else if (ins.length >= 2){
       // Lo que escribiste queda fijo; los que no tocaste se reparten en partes iguales lo que falta para 100
       const k = ev.target.dataset.parte, ed = (F.split.editados || []).filter(x => x !== k && ins.some(i => i.dataset.parte === x)); ed.push(k);
