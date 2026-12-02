@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 99; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 100; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2560,7 +2560,7 @@ function vMovs(){
     ${PERS().length ? `<span class="note">Personas</span><div class="chips fila">${PERS().map(x => ch('persona:'+x.id, x.nombre)).join('')}</div>` : ''}
   </div>
   <div class="filters" style="align-items:center"><input class="inp" id="q" type="search" placeholder="Buscar concepto" value="${esc(S.q)}" aria-label="Buscar concepto">${pid ? '' : `<span class="note num resmovs">${items.length} registrados${pend.length ? ` · ${pend.length} pendientes` : ''} · neto ${totMon ? totMon + ' = ' : ''}${fmt(tot)}</span>`}</div>
-  ${pid ? `<div class="chips" style="margin-bottom:12px;align-items:center"><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="recibi" data-v="${balP > 0 ? Math.round(balP) : ''}">${nomP} me pagó</button><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="pague" data-v="${balP < 0 ? Math.round(-balP) : ''}">Le pagué a ${nomP}</button><button class="btn" data-act="compartir" data-p-id="${pid}" aria-label="Compartir el resumen del mes con ${nomP}">Compartir</button><span class="netoper num ${balP >= 1 ? 'pos' : ''}">${Math.abs(balP) < 1 ? `Con ${nomP}: a mano` : balP > 0 ? `${nomP} te debe ${balMon ? balMon + ' = ' : ''}${fmt(balP)}` : `Le debés ${balMon ? balMon + ' = ' : ''}${fmt(-balP)}`}${balNota ? `<small class="arrnota">${balNota}</small>` : ''}</span></div>` : ''}
+  ${pid ? `<div class="chips" style="margin-bottom:12px;align-items:center"><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="recibi" data-v="${balP > 0 ? Math.round(balP) : ''}">${nomP} me pagó</button><button class="btn" data-act="saldar" data-p-id="${pid}" data-dir="pague" data-v="${balP < 0 ? Math.round(-balP) : ''}">Le pagué a ${nomP}</button><button class="btn" data-act="compartir" data-p-id="${pid}" aria-label="Compartir el resumen del mes con ${nomP}">Compartir</button>${Math.abs(balP) >= 1 ? `<button class="btn" data-act="amano" data-p-id="${pid}" title="Deja la cuenta en cero con un ajuste que no mueve plata">Quedamos a mano</button>` : ''}<span class="netoper num ${balP >= 1 ? 'pos' : ''}">${Math.abs(balP) < 1 ? `Con ${nomP}: a mano` : balP > 0 ? `${nomP} te debe ${balMon ? balMon + ' = ' : ''}${fmt(balP)}` : `Le debés ${balMon ? balMon + ' = ' : ''}${fmt(-balP)}`}${balNota ? `<small class="arrnota">${balNota}</small>` : ''}</span></div>` : ''}
   ${pend.length ? `<section class="panel"><h2>Pendientes <span class="num">${fmt(totPend)}</span></h2>${desMon(pendMon)}${tabla(pend)}</section>` : ''}
   <section class="panel">${pend.length ? `<h2>Registrados${pid ? '' : ` <span class="num">neto ${fmt(tot)}</span>`}</h2>${pid ? '' : desMon(totMon)}` : ''}
     ${items.length ? tabla(items) : `<p class="empty">${pend.length ? 'Todavía no hay nada registrado con este filtro.' : 'No hay movimientos con este filtro.'}</p>`}
@@ -4444,6 +4444,14 @@ document.addEventListener('click', async ev => {
   if (a === 'pres'){ const v = parseNum($('#c-pres').value); if (!isFinite(v) || v < 0){ toast('Escribí un monto válido'); return; } if (await guardarCfg({presupuesto:v})){ render(); toast('Presupuesto guardado'); } return; }
   if (a === 'recierre'){ const mk = t.dataset.mk, cs = {...(S.cfg.cierres || {})}; cs[mk] = {v: Math.round(cierreDia(mk) * 100) / 100, desde: desdeSaldos(), f: hoy()}; if (await guardarCfg({cierres: cs})){ render(); toast('Cierre actualizado'); } return; }
   if (a === 'cerocero'){ abrirCero(); return; }
+  if (a === 'amano'){ // un ajuste por moneda, sin mover plata, para dejar la cuenta con la persona en cero (le llega también a la otra app)
+    const pid = t.dataset.pId, mk = S.mes, t0 = balanceMesMon(pid, mk), fecha = mk === hoyMes() ? hoy() : mk < hoyMes() ? `${mk}-${String(new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate()).padStart(2, '0')}` : `${mk}-01`;
+    const ajustes = Object.entries(t0).filter(([k, v]) => Math.abs(v) >= (esPpal(k) ? 1 : 0.01));
+    if (!ajustes.length){ toast('Ya están a mano'); return; }
+    if (t.dataset.ok !== '1'){ t.dataset.ok = '1'; t.textContent = `¿Seguro? Deja en cero ${ajustes.map(([k, v]) => fmtEn(Math.abs(v), k)).join(' y ')}`; return; }
+    for (const [k, v] of ajustes){ const n = Math.round(Math.abs(v) * 100) / 100;
+      await guardar(null, {fecha, tipo: v > 0 ? 'ingreso' : 'gasto', cat: v > 0 ? 'Ingreso' : catDefecto(), concepto: 'Ajuste: quedamos a mano', monto: n, moneda: k, tasa: tasaDe(k), cuenta:null, tarjeta:null, cuotas:1, estado:'pagado', nota:'', creado: Date.now(), saldo: pid, sinPlata: true}); }
+    toast(`Listo: con ${nomPer(pid)} quedan a mano`); return; }
   if (a === 'borrartodo'){ abrirBorrarTodo(); return; }
   if (a === 'borrartodook'){ if (!$('#bt-ok')?.checked){ toast('Tildá "Entiendo" para confirmar'); return; }
     const mios = S.movs.filter(m => !esCompartidoM(m)); t.disabled = true; t.textContent = 'Borrando…'; let n = 0;
