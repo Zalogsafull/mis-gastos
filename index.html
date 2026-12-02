@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 101; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 102; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -3371,13 +3371,15 @@ const MODOS = [['dep','Depósito'],['ret','Retiro'],['mover','Mover entre cuenta
 function abrirMover(base, re){
   if (!re){
     if (!S.cfg.cuentas.length){ toast('Primero agregá una cuenta en Ajustes'); return; }
-    M = {id:null, modo:'mover', de:cuentaDefecto(), monDe:null, a:null, monA:null, montoTxt:'', montoATxt:'', aManual:false, fecha:fechaDefecto(), nota:'', concepto:'', estado:'pagado', plantilla:null, ...base};
+    M = {id:null, modo:'mover', de:cuentaDefecto(), monDe:null, a:null, monA:null, montoTxt:'', montoATxt:'', aManual:false, inv:false, fecha:fechaDefecto(), nota:'', concepto:'', estado:'pagado', plantilla:null, ...base};
     if (M.modo === 'dep' && M.id) M.modo = 'mover'; // transferencias viejas marcadas "depósito" (del día a día al ahorro): se editan como movimiento entre cuentas
     if (M.modo === 'dep' && !base.a){ M.a = (S.cfg.cuentas.find(c => c.tipo === 'ahorro') || {}).id || null; M.de = cuentaDefecto(); }
   }
   arreglarMover();
   const ext = M.de === 'ext' || M.a === 'ext';
   const cambia = !ext && M.monDe !== M.monA;
+  if (!cambia) M.inv = false; // escribir el monto en la moneda que entra (y calcular lo que sale) solo tiene sentido si cambia la moneda
+  const monM = M.inv ? M.monA : M.monDe, monO = M.inv ? M.monDe : M.monA;
   const ctas = S.cfg.cuentas.map(c => [c.id, c.nombre]);
   const md = monedasDe('c', M.de), ma = monedasDe('c', M.a).filter(x => M.a !== M.de || x !== M.monDe);
   const monChips = (k, list, val) => list.length > 1 ? chipsDe('m', k, list.map(x => [x, MON(x).nombre]), val) : '';
@@ -3399,8 +3401,9 @@ function abrirMover(base, re){
     <header><h3>${M.plRef ? `Editar · ${nombreMes(M.plRef.mk)}` : M.id ? 'Editar movimiento' : 'Nuevo movimiento'}</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
     ${chipsDe('m', 'modo', MODOS, M.modo)}
     ${campos}
-    <div class="amount"><button type="button" tabindex="-1" aria-label="Moneda">${esc(monLbl(M.monDe))}</button><input id="m-monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(M.montoTxt)}" aria-label="Monto"></div>
-    ${cambia ? `<div class="field"><label for="m-montoA">Entran (${esc(MON(M.monA).nombre.toLowerCase())})</label><input class="inp" id="m-montoA" inputmode="decimal" autocomplete="off" value="${esc(M.montoATxt)}" placeholder="Según la cotización"></div>` : ''}
+    <div class="amount"><button type="button" ${cambia ? 'data-act="minv" aria-label="Escribir el monto en la otra moneda"' : 'tabindex="-1" aria-label="Moneda"'}>${esc(monLbl(monM))}</button><input id="m-monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(M.montoTxt)}" aria-label="${M.inv ? 'Monto que entra' : 'Monto que sale'}"></div>
+    ${cambia ? `<p class="note" style="margin:-6px 0 0">${M.inv ? `Escribís lo que entra en ${esc(MON(M.monA).nombre.toLowerCase())}` : `Escribís lo que sale en ${esc(MON(M.monDe).nombre.toLowerCase())}`}. Tocá <strong>${esc(monLbl(monM))}</strong> para escribirlo en ${esc(MON(monO).nombre.toLowerCase())}.</p>
+    <div class="field"><label for="m-montoA">${M.inv ? 'Salen' : 'Entran'} (${esc(MON(monO).nombre.toLowerCase())})</label><input class="inp" id="m-montoA" inputmode="decimal" autocomplete="off" value="${esc(M.montoATxt)}" placeholder="Según la cotización"></div>` : ''}
     <p class="note num" id="m-conv" style="margin:-6px 0 0"></p>
     <p class="note" style="margin:0">${efecto}</p>
     <div class="field"><label for="m-concepto">Concepto</label><input class="inp" id="m-concepto" autocomplete="off" value="${esc(M.concepto)}" placeholder="${esc(auto)}"></div>
@@ -3422,22 +3425,27 @@ function convMover(){
   const n = parseNum($('#m-monto')?.value);
   if (M.monDe === M.monA || M.de === 'ext' || M.a === 'ext'){ el.textContent = isFinite(n) && M.a !== 'ext' ? `Entran ${fmtEn(n, M.monA)} en ${nomCta(M.a)}` : isFinite(n) ? `Salen ${fmtEn(n, M.monDe)} de ${nomCta(M.de)}` : ''; return; }
   const aIn = $('#m-montoA'), manual = aIn && aIn.value.trim();
-  const rec = manual ? parseNum(aIn.value) : convierte(n, M.monDe, M.monA);
+  const monM = M.inv ? M.monA : M.monDe, monO = M.inv ? M.monDe : M.monA;
+  const rec = manual ? parseNum(aIn.value) : convierte(n, monM, monO);
   if (aIn && !manual) aIn.placeholder = isFinite(rec) ? `${nf(Math.round(rec*100)/100, 2)} según la cotización` : 'Según la cotización';
   if (!isFinite(n) || !isFinite(rec) || !n || !rec){ el.textContent = ''; return; }
-  const r = esPpal(M.monDe) ? n / rec : rec / n; // cotización implícita en moneda principal
-  el.textContent = `Entran ${fmtEn(rec, M.monA)} en ${nomCta(M.a)} · cotización ${nf(Math.round(r*1000)/1000, 3)}`;
+  const sal = M.inv ? rec : n, ent = M.inv ? n : rec;
+  const r = esPpal(M.monDe) ? sal / ent : ent / sal; // cotización implícita en moneda principal
+  el.textContent = M.inv ? `Salen ${fmtEn(sal, M.monDe)} de ${nomCta(M.de)} · cotización ${nf(Math.round(r*1000)/1000, 3)}` : `Entran ${fmtEn(ent, M.monA)} en ${nomCta(M.a)} · cotización ${nf(Math.round(r*1000)/1000, 3)}`;
 }
 async function enviarMover(){
   leerMover();
-  const monto = parseNum(M.montoTxt);
-  if (!isFinite(monto) || monto <= 0){ toast('Escribí un monto mayor a cero'); return; }
+  const escrito = parseNum(M.montoTxt);
+  if (!isFinite(escrito) || escrito <= 0){ toast('Escribí un monto mayor a cero'); return; }
   if (!M.monA || !M.a){ toast('Elegí a qué cuenta va'); return; }
   if (M.de === M.a && M.monDe === M.monA){ toast('Elegí otra cuenta u otra moneda de destino'); return; }
   if (!M.fecha){ toast('Elegí una fecha'); return; }
   const ext = M.de === 'ext' || M.a === 'ext';
   const cambia = !ext && M.monDe !== M.monA;
-  const montoA = !cambia ? monto : (M.aManual && M.montoATxt.trim() ? parseNum(M.montoATxt) : Math.round(convierte(monto, M.monDe, M.monA) * 100) / 100);
+  const inv = cambia && M.inv, otro = cambia && M.aManual && M.montoATxt.trim() ? parseNum(M.montoATxt) : null;
+  const monto = !inv ? escrito : otro != null ? otro : Math.round(convierte(escrito, M.monA, M.monDe) * 100) / 100; // lo que sale
+  const montoA = !cambia ? escrito : inv ? escrito : otro != null ? otro : Math.round(convierte(escrito, M.monDe, M.monA) * 100) / 100; // lo que entra
+  if (!(monto > 0)){ toast('Escribí cuánto sale'); return; }
   if (!(montoA > 0)){ toast('Escribí cuánto entra'); return; }
   const tasa = esPpal(M.monDe) ? 1 : esPpal(M.monA) && cambia ? montoA / monto : tasaDe(M.monDe);
   const prev = M.id ? S.movs.find(m => m.id === M.id) : null;
@@ -4337,6 +4345,7 @@ document.addEventListener('click', async ev => {
   if (a === 'ayuda'){ abrirAyuda(); return; }
   if (a === 'nuevo'){ nuevoForm(); return; }
   if (a === 'cerrarbienv'){ if (await guardarCfg({bienvenida:false})) render(); return; }
+  if (a === 'minv' && M){ leerMover(); M.inv = !M.inv; const x = M.montoTxt; M.montoTxt = M.montoATxt; M.montoATxt = x; M.aManual = !!M.montoATxt.trim(); abrirMover(null, true); return; }
   if (a === 'moneda' && F){ leerForm(); const ms = monedasForm(); F.moneda = ms[(ms.indexOf(F.moneda)+1) % ms.length];
     if (F.saldoMon && F.montoTxt === F.montoAuto){ const x = F.saldoMon[F.moneda] || 0, r = esPpal(F.moneda) ? Math.round(x) : Math.round(x * 100) / 100; F.montoTxt = F.montoAuto = r > 0 ? dec(r) : ''; } // si no lo cambiaste a mano
     abrirHoja(true); $('#f-monto')?.focus(); return; }
