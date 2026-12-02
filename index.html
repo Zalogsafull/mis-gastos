@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 102; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 103; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -822,7 +822,7 @@ const paraRevisar = m => !!m && m.estado === 'pend' && !m.rechazo && !!deOtroP(m
 const misMedios = () => ({c: cuentasDia().map(c => [c.id, c.nombre]), t: S.cfg.tarjetas.map(t => [t.id, t.nombre])});
 function mediosDe(pid){ try { return JSON.parse(lsGet('misgastos.medios.' + pid) || 'null'); } catch(e){ return null; } }
 function nomMedioDe(pid, v){ const md = mediosDe(pid); if (!md || !v) return ''; const x = ((v[0] === 't' ? md.t : md.c) || []).find(([i]) => i === v.slice(2)); return x ? x[1] : ''; }
-// Lo que pasa con un movimiento con otra persona, en una frase y desde tu lado ("Pagaste $ 250 con OCA. Es todo de Lú: te lo devuelve.")
+// Lo que pasa con un movimiento con otra persona, en una frase y desde tu lado ("Pagaste $ 250 con la tarjeta. Es todo de Ana: te lo devuelve.")
 function fraseMov(m, v){
   if (!m) return ''; v = v ?? toBase(m);
   const fmt = x => esPpal(m.moneda) ? fmtEn(x, monP().id) : fmtEn(x / ((m.tasa || tasaDe(m.moneda)) || 1), m.moneda); // en la moneda del gasto: las cuentas se cobran en su moneda
@@ -1556,7 +1556,7 @@ window.addEventListener('online', () => { if (driveConectado() && D.pendiente) s
 // Quien invita crea el archivo en su Drive y se lo comparte por correo. La otra persona abre el enlace, lo elige una vez
 // en el selector de Google (así su app puede leerlo) y queda vinculada. Desde ahí se sincroniza junto con Drive.
 // En el archivo cada gasto se guarda "neutro": quién pagó y la parte de cada uno se anotan con la letra de cada persona (A o B),
-// así cada app lo muestra desde su lado (si yo pagué, para la otra persona "pagó Gonza").
+// así cada app lo muestra desde su lado (si yo pagué, la otra persona ve "pagó" y mi nombre).
 const PICKER = {clave:'AIzaSyDmbVg5wQ1Oh6h5MwaYwHPR43QANjiF4Pk', app:'499878544628'};
 const LS_UNIRSE = 'misgastos.unirse';
 const SH = {app:'mis-gastos-compartido'};
@@ -1615,7 +1615,7 @@ function aNeutro(m, pid, L){
       forma: m.estado === 'omitido' ? 'omitido' : m.compensado ? 'descontado' : 'efectivo', ep: m.enPago || undefined}; } // ep: fecha del pago en el que quedó incluido
   if (m.evento && (EV(m.evento) || {}).tipo === 'evento') return aGev(m, EV(m.evento), x => x === 'yo' ? K : x === pid ? O : x, evDocId(EV(m.evento), L));
   if (m.carga){ const e = EV(m.evento); return {tipo:'aporte', ev: e ? evDocId(e, L) : m.shEv, fecha:m.fecha, monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda), de: m.aportePor === pid ? O : K}; }
-  // Las notas quedan en cada app. En los pagos, el texto lo pone cada app desde su lado ("Lu me pagó" / "Le pagué a Gonza").
+  // Las notas quedan en cada app. En los pagos, el texto lo pone cada app desde su lado ("Ana me pagó" / "Le pagué a Juan").
   const base = {fecha:m.fecha, concepto:m.concepto || '', monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda)};
   const rev = m.rechazo ? K : m.objetado ? O : undefined; // quién dijo "no es así"
   if (m.saldo === pid){ const p = {...base, concepto: m.sinPlata ? (m.concepto || '') : '', tipo:'pago', de: m.tipo === 'ingreso' ? O : K, a: m.tipo === 'ingreso' ? K : O, rev, np: m.sinPlata ? true : undefined, pp: m.enPesos ? true : undefined, cubre: +m.cubre > 0 ? +m.cubre : undefined,
@@ -2014,6 +2014,7 @@ async function sincronizarGrupo(e){
   for (const [did, mt] of Object.entries(a.meta)) if (mt.del){ const m = porDoc[did]; if (m && mt.t > ((lm[m.id] || {}).t || 0)) borrarL.push(m.id); }
   for (const [id, d] of escribir){ const limpio = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)); await S.db.collection(COL.movs).doc(id).set(limpio); }
   for (const id of borrarL) await S.db.collection(COL.movs).doc(id).delete();
+  if (!S.cfg.miNombre && a.miembros && a.miembros[K] && a.miembros[K].nombre && !lsGet('misgastos.minombre')) lsSet('misgastos.minombre', a.miembros[K].nombre);
   if (a.miembros && a.miembros[K] && S.cfg.miNombre && a.miembros[K].nombre !== S.cfg.miNombre){ a.miembros[K].nombre = S.cfg.miNombre; subir = true; }
   if (subir){ a.actualizado = new Date().toISOString(); await subirArchivo(g.f, a); }
 }
@@ -2129,6 +2130,7 @@ async function sincronizarCon(x){
   const om = a.miembros && a.miembros[otraLetra(K)]; if (om && om.medios) lsSet('misgastos.medios.' + pid, JSON.stringify(om.medios));
   if (om && (om.email || om.nombre)) lsSet('misgastos.ver.' + pid, String(+om.ver || 0));
   // Mi nombre en el archivo
+  if (!S.cfg.miNombre && a.miembros && a.miembros[K] && a.miembros[K].nombre && !lsGet('misgastos.minombre')) lsSet('misgastos.minombre', a.miembros[K].nombre);
   const yoN = S.cfg.miNombre; if (yoN && a.miembros && a.miembros[K] && a.miembros[K].nombre !== yoN){ a.miembros[K].nombre = yoN; subir = true; }
   if (a.miembros && a.miembros[K] && miEmail() && a.miembros[K].email !== miEmail()){ a.miembros[K].email = miEmail(); subir = true; }
   if (subir){ a.actualizado = new Date().toISOString(); await subirArchivo(L.f, a); }
@@ -2921,6 +2923,7 @@ function vAjustes(){
     <p class="note" style="margin:8px 0 0">Las del <strong>día a día</strong> (cuenta sueldo, efectivo…) son de donde salen tus gastos: con ellas se calcula lo que te queda a fin de mes. Las de <strong>ahorro</strong> forman tu capital. Cada cuenta puede tener varias monedas y su saldo inicial en cada una.</p></section>
   <section class="panel"><h2>Personas <span><button class="btn" data-act="pernew">Agregar</button></span></h2>
     <div class="list">${PERS().length ? PERS().map(x => { const b = balanceMes(x.id); return `<div class="row click" data-act="peredit" data-id="${x.id}"><div class="t">${esc(x.nombre)}${x.link ? '<span class="pill est">compartido</span>' : ''}</div><div class="m">${Math.abs(b) < 1 ? 'están a mano' : (b > 0 ? 'te debe' : 'le debés') + (d => d ? ' ' + d : '')(txtMon(balanceMesMon(x.id), b > 0 ? 1 : -1))}</div><div class="a num">${Math.abs(b) < 1 ? '' : fmt(Math.abs(b))}</div></div>`; }).join('') : '<p class="empty">Agregá a las personas con las que compartís gastos (tu pareja, amigos, compañeros de casa).</p>'}</div>
+    <div class="filters" style="margin-top:10px;align-items:flex-end"><div class="field" style="flex:1;min-width:0;margin:0"><label for="s-minombre">Tu nombre (cómo te ven las otras personas)</label><input class="inp" id="s-minombre" autocomplete="off" value="${esc(S.cfg.miNombre || lsGet('misgastos.minombre') || '')}" placeholder="Tu nombre"></div><button class="btn" data-act="minombre">Guardar</button></div>
     <p class="note" style="margin:8px 0 0">Al cargar un gasto podés marcarlo como dividido, elegir quién pagó y qué parte paga cada uno. En Movimientos → Personas ves cuánto te deben o les debés.</p></section>
   <section class="panel"><h2>Tarjetas de crédito <span><button class="btn" data-act="tjnew">Agregar</button></span></h2>
     <div class="list">${c.tarjetas.length ? c.tarjetas.map(t => `<div class="row click" data-act="tjedit" data-id="${t.id}"><div class="t">${esc(t.nombre)}</div><div class="m">Cierra el ${t.cierre || '–'} · vence el ${t.vence || '–'} · ${(t.monedas||[]).map(mo => esc(MON(mo).simbolo)).join(' y ')}</div><div class="a"><span class="ir" aria-hidden="true">›</span></div></div>`).join('') : '<p class="empty">No tenés tarjetas cargadas. Si no usás tarjeta de crédito, dejalo así.</p>'}</div>
@@ -3604,7 +3607,7 @@ function abrirPersona(x){
   PE = x ? {...x} : {id:null, nombre:''};
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"><form class="sheet anim" id="esheet" role="dialog" aria-modal="true" aria-label="Persona" novalidate>
     <header><h3>${PE.id ? 'Editar persona' : 'Nueva persona'}</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
-    <div class="field"><label for="e-nombre">Nombre</label><input class="inp" id="e-nombre" value="${esc(PE.nombre)}" placeholder="Lu, Juan, Casa…" autocomplete="off"></div>
+    <div class="field"><label for="e-nombre">Nombre</label><input class="inp" id="e-nombre" value="${esc(PE.nombre)}" placeholder="Ana, Juan, Casa…" autocomplete="off"></div>
     <div class="field"><label for="e-email">Correo de Google (para compartir gastos)</label><input class="inp" id="e-email" type="email" inputmode="email" value="${esc(PE.email || '')}" placeholder="nombre@gmail.com" autocomplete="off"></div>
     ${PE.id ? (PE.link ? `<div class="compartir"><strong>Gastos compartidos con ${esc(PE.nombre)} ✓</strong><span class="note">Los gastos divididos, los pagos entre ustedes y los recurrentes con ${esc(PE.nombre)} se sincronizan solos, junto con Google Drive.</span><div class="chips"><button type="button" class="btn" data-act="perenlace">Ver enlace de invitación</button><button type="button" class="btn ghost" data-act="perdesvincular">Dejar de compartir</button></div></div>`
       : `<div class="compartir"><span class="note">Si ${esc(PE.nombre || 'esta persona')} también usa la app, invitala: crean un archivo compartido en Drive y los gastos que tienen juntos aparecen en las dos apps, sin cargarlos dos veces.</span><div class="chips"><button type="button" class="btn primary" data-act="perinvitar">Invitar a compartir gastos</button></div>${driveConectado() ? '' : '<span class="note">Necesitás tener Google Drive conectado (Ajustes → Tus datos).</span>'}</div>`) : ''}
@@ -3692,14 +3695,15 @@ async function exportar(){
 // ---------- Viajes y comidas con amigos ----------
 // Un viaje no mueve plata: tiene fechas, un presupuesto de viáticos y las personas con quienes vas (de tu lista de Personas).
 // Sus gastos son movimientos comunes con la marca evento (y fase: antes o durante el viaje): cuentan en tu mes como siempre,
-// y si los pagó otra persona (dividido con Lu, por ejemplo) quedan como deuda con ella, igual que cualquier gasto compartido.
+// y si los pagó otra persona (dividido con tu pareja, por ejemplo) quedan como deuda con ella, igual que cualquier gasto compartido.
 // Una comida o salida admite invitados temporales. Lo que pagás vos es un gasto común; lo que pagan otros queda solo en el evento.
 // Cuando saldás cuentas: si pagás vos, es un gasto; si te pagan, un ingreso.
 let E = null, V = null, LQ = null;
 const SVG_VIAJE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>';
 const SVG_GRUPO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
 const icoEv = e => `<span style="color:var(--viaje);display:inline-flex;vertical-align:-3px;margin-right:4px">${e.tipo === 'viaje' ? SVG_VIAJE : SVG_GRUPO}</span>`;
-const miNombre = () => S.cfg.miNombre || 'Gonza';
+// Tu nombre como lo ven las otras personas. Si nunca lo pusiste, se toma el que figura en el archivo compartido (se aprende al sincronizar).
+const miNombre = () => S.cfg.miNombre || lsGet('misgastos.minombre') || 'Yo';
 function estadoEv(e){ const h = hoy(); if (e.cerrado) return 'archivado'; if (h < e.desde) return 'proximo'; if (h <= (e.hasta || e.desde)) return 'activo'; return 'terminado'; }
 const EST_LBL = {activo:'En curso', proximo:'Próximo', terminado:'Terminado', archivado:'Archivado'};
 const EST_PILL = {activo:'ev', proximo:'est', terminado:'pend', archivado:'est'};
@@ -4309,6 +4313,7 @@ document.addEventListener('click', async ev => {
   if (a === 'catborrar'){ await borrarCat(); return; }
   if (a === 'close'){ if (ev.target === t || t.tagName === 'BUTTON') cerrar(); return; }
   if (a === 'pernew'){ abrirPersona(null); return; }
+  if (a === 'minombre'){ const v = ($('#s-minombre')?.value || '').trim(); if (!v){ toast('Escribí tu nombre'); return; } if (await guardarCfg({miNombre:v})){ lsSet('misgastos.minombre', v); toast('Nombre guardado'); render(); sincronizarCompartidos(false).catch(() => {}); } return; }
   if (t.dataset.ug && UN && !a){ UN.mapa[t.dataset.ug] = t.dataset.v; abrirUnirse(); return; }
   if (t.dataset.u && UN && !a){ UN[t.dataset.u] = t.dataset.v; abrirUnirse(); return; }
   if (a === 'perinvitar'){ await invitarPersona(PE.id, t); return; }
