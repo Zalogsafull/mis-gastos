@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 106; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 107; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -571,6 +571,18 @@ const monP = () => S.cfg.monedas[0] || {id:'UYU', nombre:'Pesos', simbolo:'$', t
 const MON = id => S.cfg.monedas.find(x => x.id === id) || {id, nombre:id, simbolo:id, tasa:1};
 const esPpal = id => id === monP().id;
 const tasaDe = id => esPpal(id) ? 1 : (+MON(id).tasa || 0);
+// Una moneda puede tener la cotización contra otra que no sea la principal (pesos argentinos contra dólares: 1 U$S = 1.656 ARS).
+// Se guarda como la escribiste (ref, cot, inv) y además su valor en moneda principal (tasa), que es lo que usa el resto de la app.
+// inv=false: 1 de esta moneda = cot de ref · inv=true: 1 de ref = cot de esta moneda
+function tasasCalc(mons){
+  const ppal = mons[0] && mons[0].id, por = Object.fromEntries(mons.map(m => [m.id, m])), memo = {};
+  const t = (id, vis) => { if (id === ppal) return 1; if (memo[id] != null) return memo[id]; const m = por[id]; if (!m) return 0;
+    if (!m.ref || m.ref === ppal || !por[m.ref] || vis.has(id)) return memo[id] = +m.tasa || 0;
+    const tr = t(m.ref, new Set([...vis, id])), c = +m.cot || 0; return memo[id] = !(tr > 0 && c > 0) ? (+m.tasa || 0) : m.inv ? tr / c : tr * c; };
+  return mons.map((m, i) => i === 0 ? m : {...m, tasa: Math.round(t(m.id, new Set()) * 1e8) / 1e8});
+}
+const txtCotiz = m => { const r = m.ref && MON(m.ref).id !== m.id && S.cfg.monedas.some(x => x.id === m.ref) ? MON(m.ref) : monP(), c = m.ref && r.id !== monP().id ? +m.cot || 0 : +m.tasa || 0;
+  return m.inv && r.id !== monP().id ? `1 ${esc(r.simbolo)} = ${nf(c, 4)} ${esc(m.simbolo)}` : `1 ${esc(m.simbolo)} = ${esc(r.simbolo)} ${nf(m.ref && r.id !== monP().id ? c : (m.inv ? 0 : c), 4)}`; };
 const fmtEn = (n, id) => { const p = esPpal(id); const v = p ? Math.round(n||0) : Math.round((n||0)*100)/100; return (v < 0 ? '−' : '') + MON(id).simbolo + ' ' + nf(Math.abs(v), p ? 0 : 2); };
 const fmt = n => fmtEn(n, monP().id);
 const fmtM = m => fmtEn(m.monto, m.moneda);
@@ -2987,7 +2999,7 @@ function vAjustes(){
     </div>
     <p class="note" style="margin:8px 0 0">Automático sigue el modo claro u oscuro del teléfono. Oscuro marcado es el oscuro con lo seleccionado y los bordes un poco más notorios. Se guarda en este dispositivo.</p></section>
   <section class="panel"><h2>Monedas <span><button class="btn" data-act="monnew">Agregar</button></span></h2>
-    <div class="list">${c.monedas.map((m, i) => `<div class="row click" data-act="monedit" data-id="${m.id}"><div class="t">${esc(m.nombre)} <span class="tag">${esc(m.simbolo)}</span>${i === 0 ? '<span class="tag aho">Principal</span>' : ''}</div><div class="m">${i === 0 ? 'todo se suma en esta moneda' : `1 ${esc(m.simbolo)} = ${esc(monP().simbolo)} ${nf(+m.tasa || 0, 4)} · tocá para actualizar`}</div><div class="a num">${i === 0 ? '' : esc(dec(m.tasa))}</div></div>`).join('')}</div>
+    <div class="list">${c.monedas.map((m, i) => `<div class="row click" data-act="monedit" data-id="${m.id}"><div class="t">${esc(m.nombre)} <span class="tag">${esc(m.simbolo)}</span>${i === 0 ? '<span class="tag aho">Principal</span>' : ''}</div><div class="m">${i === 0 ? 'todo se suma en esta moneda' : `${txtCotiz(m)}${m.ref && m.ref !== monP().id ? ` · = ${esc(monP().simbolo)} ${nf(+m.tasa || 0, 4)}` : ''} · tocá para actualizar`}</div><div class="a num"></div></div>`).join('')}</div>
     <p class="note" style="margin:8px 0 0">La primera es la principal: todos los totales se muestran en ella. Actualizá las cotizaciones cuando quieras; cada movimiento guarda la del día en que lo cargaste.</p></section>
   <section class="panel"><h2>Cuentas <span><button class="btn" data-act="ctanew">Agregar</button></span></h2>
     <div class="list">${c.cuentas.length ? c.cuentas.map(a => `<div class="row click" data-act="ctaedit" data-id="${a.id}"><div class="t">${esc(a.nombre)}<span class="tag${a.tipo==='ahorro'?' aho':''}">${a.tipo==='ahorro' ? 'Ahorro' : 'Día a día'}</span></div><div class="m">${a.monedas.map(mo => esc(MON(mo).nombre)).join(', ')}</div><div class="a"><span class="ir" aria-hidden="true">›</span></div></div>`).join('') : '<p class="empty">Agregá al menos una cuenta.</p>'}</div>
@@ -3746,13 +3758,20 @@ async function enviarTarjeta(){
 // ---------- Editar monedas ----------
 let MO = null;
 function abrirMoneda(m, re){
-  if (!re){ MO = m ? {...m, tasaTxt: dec(m.tasa)} : {id:null, nombre:'', simbolo:'', tasaTxt:''}; }
+  if (!re){ const ref = m && m.ref && S.cfg.monedas.some(x => x.id === m.ref) && m.ref !== m.id ? m.ref : monP().id;
+    MO = m ? {...m, ref, inv: ref !== monP().id && !!m.inv, tasaTxt: dec(ref !== monP().id ? m.cot : m.tasa)} : {id:null, nombre:'', simbolo:'', ref, inv:false, tasaTxt:''}; }
+  const otras = S.cfg.monedas.filter(x => x.id !== MO.id), refM = MON(MO.ref), yoSim = esc(MO.simbolo || 'esta moneda');
+  const selRef = `<select class="inp" id="o-ref" aria-label="Moneda de referencia" style="width:auto;flex:0 0 auto">${otras.map(x => `<option value="${x.id}"${x.id === MO.ref ? ' selected' : ''}>${esc(x.simbolo)} ${esc(x.nombre.toLowerCase())}</option>`).join('')}</select>`;
   const ppal = MO.id && esPpal(MO.id);
   $('#overlay').innerHTML = `<div class="scrim" data-act="close"><form class="sheet${re?'':' anim'}" id="osheet" role="dialog" aria-modal="true" aria-label="Moneda" novalidate>
     <header><h3>${MO.id ? 'Editar moneda' : 'Nueva moneda'}</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
     <div class="two"><div class="field"><label for="o-nombre">Nombre</label><input class="inp" id="o-nombre" value="${esc(MO.nombre)}" placeholder="Dólares, euros, UI…"></div>
       <div class="field"><label for="o-sim">Símbolo</label><input class="inp" id="o-sim" value="${esc(MO.simbolo)}" placeholder="US$, €…" maxlength="5"></div></div>
-    ${ppal ? `<p class="note" style="margin:0">Es tu moneda principal: todos los totales se muestran en ella.</p>` : `<div class="field"><label for="o-tasa">Cotización: cuánto vale 1 en ${esc(monP().nombre.toLowerCase())}</label><input class="inp" id="o-tasa" inputmode="decimal" value="${esc(MO.tasaTxt)}" placeholder="Ej.: 41,5"></div>
+    ${ppal ? `<p class="note" style="margin:0">Es tu moneda principal: todos los totales se muestran en ella.</p>` : `<div class="field"><label for="o-tasa">Cotización</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${MO.inv ? `<span>1</span>${selRef}<span>=</span><input class="inp num" id="o-tasa" inputmode="decimal" style="flex:1;min-width:90px" value="${esc(MO.tasaTxt)}" placeholder="Ej.: 1.656"><span>${yoSim}</span>`
+        : `<span>1 ${yoSim} =</span><input class="inp num" id="o-tasa" inputmode="decimal" style="flex:1;min-width:90px" value="${esc(MO.tasaTxt)}" placeholder="Ej.: 41,5">${selRef}`}
+        <button type="button" class="btn" data-act="oinv" aria-label="Escribirla al revés" title="Escribirla al revés">⇄ Al revés</button></div></div>
+      <p class="note" style="margin:0">Elegí contra qué moneda la escribís y tocá ⇄ para escribirla al revés (por ejemplo, 1 U$S = 1.656 pesos argentinos).${MO.ref !== monP().id ? ` Si después cambia la cotización de ${esc(refM.nombre.toLowerCase())}, esta se ajusta sola.` : ''}</p>
       <p class="note" style="margin:0">Se usa para convertir y sumar. Los movimientos ya cargados mantienen la cotización del día en que los cargaste.</p>`}
     <div class="actions">${MO.id && !ppal ? `<button type="button" class="btn danger" data-act="odel">Borrar</button>` : ''}<button type="submit" class="btn primary">Guardar</button></div>
   </form></div>`;
@@ -3762,10 +3781,12 @@ async function enviarMoneda(){
   const nombre = ($('#o-nombre')?.value || '').trim(), simbolo = ($('#o-sim')?.value || '').trim();
   if (!nombre || !simbolo){ toast('Completá el nombre y el símbolo'); return; }
   const ppal = MO.id && esPpal(MO.id);
-  const tasa = ppal ? 1 : parseNum($('#o-tasa')?.value);
-  if (!(tasa > 0)){ toast('Escribí la cotización'); return; }
-  const m = {id: MO.id || genId('m'), nombre, simbolo, tasa};
-  const monedas = MO.id ? S.cfg.monedas.map(x => x.id === m.id ? m : x) : S.cfg.monedas.concat([m]);
+  const cot = ppal ? 1 : parseNum($('#o-tasa')?.value), ref = ppal ? null : ($('#o-ref')?.value || monP().id), inv = !ppal && !!MO.inv;
+  if (!(cot > 0)){ toast('Escribí la cotización'); return; }
+  const contraPpal = !ref || ref === monP().id;
+  const m = {id: MO.id || genId('m'), nombre, simbolo, tasa: contraPpal ? (inv ? 1 / cot : cot) : (+MO.tasa || 0), ref: contraPpal ? null : ref, cot: contraPpal ? null : cot, inv: contraPpal ? null : inv};
+  const monedas = tasasCalc(MO.id ? S.cfg.monedas.map(x => x.id === m.id ? m : x) : S.cfg.monedas.concat([m]));
+  if (!ppal && !(+monedas.find(x => x.id === m.id).tasa > 0)){ toast('Completá antes la cotización de la moneda de referencia'); return; }
   if (await guardarCfg({monedas, cotizFecha: hoy()})){ cerrar(); render(); toast('Moneda guardada'); }
 }
 
@@ -4477,6 +4498,9 @@ document.addEventListener('click', async ev => {
     if (!armar(t)) return;
     if (await guardarCfg({tarjetas: S.cfg.tarjetas.filter(x => x.id !== T.id)})){ cerrar(); render(); toast('Tarjeta borrada'); } return;
   }
+  if (a === 'oinv' && MO){ MO.nombre = $('#o-nombre')?.value ?? MO.nombre; MO.simbolo = $('#o-sim')?.value ?? MO.simbolo; MO.ref = $('#o-ref')?.value || MO.ref; MO.tasaTxt = $('#o-tasa')?.value ?? MO.tasaTxt;
+    if (MO.ref === monP().id){ toast('Contra la moneda principal se escribe 1 de esta = tanto en ' + monP().nombre.toLowerCase()); return; }
+    MO.inv = !MO.inv; abrirMoneda(null, true); return; }
   if (a === 'odel'){
     if (usaMoneda(MO.id)){ toast('Esta moneda la usa una cuenta, una tarjeta o algún movimiento. Sacala de ahí primero.'); return; }
     if (!armar(t)) return;
@@ -4600,6 +4624,7 @@ document.addEventListener('submit', ev => {
 });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.dataset && d.dataset.recordar) lsSet('misgastos.' + d.dataset.recordar, d.open ? '1' : '0'); }, true);
 document.addEventListener('change', ev => {
+  if (ev.target.id === 'o-ref' && MO){ MO.nombre = $('#o-nombre')?.value ?? MO.nombre; MO.simbolo = $('#o-sim')?.value ?? MO.simbolo; MO.tasaTxt = $('#o-tasa')?.value ?? MO.tasaTxt; MO.ref = ev.target.value; if (MO.ref === monP().id) MO.inv = false; abrirMoneda(null, true); return; }
   if (ev.target.dataset && ev.target.dataset.rgk && RG){ // sin volver a dibujar la lista (no se pierde el lugar)
     const k = ev.target.dataset.rgk; if (ev.target.checked) RG.fuera.delete(k); else RG.fuera.add(k);
     const sel = rgBuscar().filter(x => !RG.fuera.has(x.k)), tot = sel.reduce((a, x) => a + x.uyu, 0), sp = $('#rgsheet .actions .note'), b = $('[data-act="rgok"]');
