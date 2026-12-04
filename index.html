@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 109; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 110; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -888,6 +888,21 @@ async function migrarInversiones(){
     for (const p of S.plant.filter(p => ids.has(p.cat))) await S.db.collection(COL.plant).doc(p.id).update({cat:dest, sumaInv:true});
     await guardarCfg({cats: CATS().filter(c => !ids.has(c.id))});
   } catch(e){ registrarError('Pasar Inversiones a Vivienda', e); }
+}
+// Arreglo de una vez (se repite solo si queda algo): gastos de viaje propios sin la cotización del viaje, y gastos de la otra persona
+// en una moneda que antes no se reconocía (pesos argentinos con otro id) y quedaron como pesos uruguayos.
+let MIGEV = false;
+function pendMigEv(){
+  const malEv = S.movs.filter(m => m.evento && !m.sh && m.tasaEv == null && (() => { const e = EV(m.evento); return e && e.moneda && !esPpal(e.moneda) && m.moneda !== e.moneda; })());
+  const malMon = S.movs.filter(m => m.shMon && m.sh && +m.tasa > 0).map(m => { const c = S.cfg.monedas.filter(x => !esPpal(x.id) && x.id !== m.shMon && +x.tasa > 0 && Math.max(+x.tasa, +m.tasa) / Math.min(+x.tasa, +m.tasa) < 1.5); return c.length === 1 ? [m, c[0].id] : null; }).filter(Boolean);
+  return {malEv, malMon};
+}
+async function migrarViajes(){
+  if (MIGEV) return; MIGEV = true;
+  try { const {malEv, malMon} = pendMigEv();
+    for (const m of malEv){ const {id, ...d} = m; await S.db.collection(COL.movs).doc(id).set({...d, tasaEv: tasaDe(EV(m.evento).moneda)}); }
+    for (const [m, mon] of malMon){ const {id, ...d} = m; await S.db.collection(COL.movs).doc(id).set({...d, moneda: mon, shMon: null}); }
+  } catch(e){ registrarError('Arreglar viajes', e); }
 }
 async function migrarPagosCubiertos(){
   if (MIGPAG) return; MIGPAG = true;
@@ -1693,7 +1708,21 @@ function deGev(d, ev, fromN, prev, previo, nom){
   else { m.cuenta = null; m.tarjeta = null; m.estado = 'pagado'; }
   return m;
 }
+// Cada app crea sus monedas con su propio id: para reconocer la misma moneda en las dos (pesos argentinos, reales…) se usa un código
+function codMon(id){
+  const m = S.cfg.monedas.find(x => x.id === id); if (!m) return null; if (['UYU', 'USD', 'UI'].includes(m.id)) return m.id;
+  const t = ` ${m.id} ${m.nombre} ${m.simbolo} `.toLowerCase();
+  return /\bars\b|argentin|\barg\b|\$ ?ar\b/.test(t) ? 'ARS' : /\bbrl\b|\breal|r\$/.test(t) ? 'BRL' : /\beur|€/.test(t) ? 'EUR' : /\busd\b|d[oó]lar|u\$s|us\$/.test(t) ? 'USD'
+    : /\bui\b|indexad/.test(t) ? 'UI' : /\buyu\b|uruguay/.test(t) ? 'UYU' : (m.simbolo || m.nombre || '').trim().toUpperCase();
+}
+const monDeCod = c => c && (S.cfg.monedas.find(x => x.id === c) || S.cfg.monedas.find(x => codMon(x.id) === c) || {}).id;
 function aNeutro(m, pid, L){
+  const r = aNeutro0(m, pid, L); if (!r) return r;
+  if (r.moneda && !m.shMon){ const c = codMon(r.moneda); if (c && c !== r.moneda) r.mc = c; }
+  if (m.evento && m.tasaEv) r.te = m.tasaEv;
+  return r;
+}
+function aNeutro0(m, pid, L){
   const K = L.yo, O = otraLetra(K);
   if (m.plantilla && m.cargo === pid){ const p = S.plant.find(x => x.id === m.plantilla);
     return {tipo:'cuota', rec: p ? recDocId(p, L) : m.plantilla, mes: mesDe(m.fecha), fecha:m.fecha, monto:+m.monto || 0, moneda: m.shMon || m.moneda, tasa:m.tasa || tasaDe(m.moneda),
@@ -1716,7 +1745,9 @@ function aNeutro(m, pid, L){
 }
 // Registro neutro → movimiento de la app (para lo que cargó la otra persona)
 function deNeutro(d, pid, L, previo){
-  const m = deNeutro0(d, pid, L, previo); if (!m || d.tipo === 'gev' || d.tipo === 'aporte') return m;
+  if (d && d.moneda && !S.cfg.monedas.some(x => x.id === d.moneda)){ const id = monDeCod(d.mc || d.moneda); if (id) d = {...d, moneda: id}; } // misma moneda con otro id en la otra app
+  const m = deNeutro0(d, pid, L, previo);
+  if (m && d.te && m.evento) m.tasaEv = +d.te; if (!m || d.tipo === 'gev' || d.tipo === 'aporte') return m;
   const K = L.yo, prev = previo || {};
   m.deOtro = previo ? (prev.deOtro || null) : pid; // lo cargó la otra persona: queda para revisar mientras esté pendiente
   if (d.tipo === 'cuota') return m;
@@ -2292,6 +2323,8 @@ async function guardarCfg(patch){
 async function guardar(id, data){
   if (!S.db) { toast('Sin conexión con la base de datos'); return false; }
   if (!S.cfgExiste && !(await guardarCfg({}))) return false; // la primera vez fija el mes de inicio y la configuración
+  if (data && data.evento && data.tasaEv == null){ const e = EV(data.evento), prev = id && S.movs.find(x => x.id === id);
+    if (e && e.moneda && !esPpal(e.moneda)) data.tasaEv = prev && prev.tasaEv && prev.evento === data.evento ? prev.tasaEv : tasaDe(e.moneda); }
   try { await S.db.collection(COL.movs).doc(id || undefined).set(data); return true; }
   catch(e){ toast(e && e.code === 'invalid_argument' ? 'No tenés permiso para guardar en esta app' : 'No se pudo guardar. Probá de nuevo.'); return false; }
 }
@@ -2326,6 +2359,7 @@ function render(){
   if (!MIGINV && puedeMigrar() && Object.values(S.ready).every(Boolean) && CATS().some(c => esInv(c.id))) setTimeout(migrarInversiones, 120);
   if (!GUARDANDO_CIERRE && puedeMigrar() && Object.values(S.ready).every(Boolean) && faltanCierres()) setTimeout(guardarCierres, 200);
   if (!MIGPAG && puedeMigrar() && Object.values(S.ready).every(Boolean) && hayDescontadoConPago()) setTimeout(migrarPagosCubiertos, 150);
+  if (!MIGEV && puedeMigrar() && Object.values(S.ready).every(Boolean)){ const q = pendMigEv(); if (q.malEv.length || q.malMon.length) setTimeout(migrarViajes, 200); }
   if (!MIGVJ && puedeMigrar() && Object.values(S.ready).every(Boolean) && (S.evs || []).some(e => e.tipo === 'viaje')) setTimeout(migrarViajes, 80);
   if (!S.cfg.migRec && !MIGREC && puedeMigrar() && Object.values(S.ready).every(Boolean) && ((S.cfg.cats || []).some(c => c.id === 'Fijos') || (S.cfg.subs || []).length)) setTimeout(migrarRecurrentes, 50);
   if (lsGet(LS_UNIRSE) && !S.unirseVisto && S.modo === 'local' && Object.values(S.ready).every(Boolean) && !$('#overlay').innerHTML){ S.unirseVisto = true; setTimeout(abrirUnirse, 300); }
@@ -3818,7 +3852,9 @@ function estadoEv(e){ const h = hoy(); if (e.cerrado) return 'archivado'; if (h 
 const EST_LBL = {activo:'En curso', proximo:'Próximo', terminado:'Terminado', archivado:'Archivado'};
 const EST_PILL = {activo:'ev', proximo:'est', terminado:'pend', archivado:'est'};
 const rangoEv = e => e.hasta && e.hasta !== e.desde ? `${dia(e.desde)} al ${dia(e.hasta)}` : dia(e.desde);
-const enEv = (m, e) => m.moneda === e.moneda ? (+m.monto || 0) : (+m.monto || 0) * (m.tasa || tasaDe(m.moneda)) / (tasaDe(e.moneda) || 1);
+// En un viaje cada gasto se pasa a la moneda del viaje con las cotizaciones de quien lo cargó (tasa de su moneda y tasaEv de la del viaje, ese día),
+// así las dos apps ven los mismos dólares aunque cada una tenga su cotización.
+const enEv = (m, e) => m.moneda === e.moneda ? (+m.monto || 0) : (+m.monto || 0) * (m.tasa || tasaDe(m.moneda)) / (+m.tasaEv || tasaDe(e.moneda) || 1);
 const fmtE = (n, e) => fmtEn(n, e.moneda);
 const nomP = (e, id) => id === 'yo' ? miNombre() : ((e.participantes || []).find(p => p.id === id)?.nombre || nomPer(id));
 const gastosEv = id => S.movs.filter(m => m.evento === id && m.tipo === 'gasto' && m.estado !== 'omitido' && !m.liq && !m.carga);
@@ -3843,7 +3879,7 @@ function resumenViaje(e){
   for (const m of gs){ const v = enEv(m, e); r.total += v; r.mia += v * parteMia(m); if (m.fase === 'viaje') r.viaje += v; else r.pre += v;
     if (isCard(m) && !pagoOtro(m)) r.tarjeta += v; else if (m.viatico) r.viat += v; else if (m.fase === 'viaje' && !pagoOtro(m) && !m.ajeno) r.legado += v; }
   r.aportes = aportesEv(e);
-  r.cargas = Object.values(r.aportes).reduce((a, v) => a + v, 0) / (tasaDe(e.moneda) || 1);
+  r.cargas = cargasEv(e.id).reduce((a, m) => a + enEv(m, e), 0) + saldosEv(e.id).filter(m => m.viatico).reduce((a, m) => a + (m.tipo === 'ingreso' ? 1 : -1) * enEv(m, e), 0);
   r.usado = r.viat + r.legado; // legado: gastos del viaje cargados antes con una cuenta
   r.pres = r.cargas; r.queda = r.pres - r.usado;
   return r;
