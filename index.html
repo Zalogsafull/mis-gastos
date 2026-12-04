@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 108; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 109; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -3951,10 +3951,13 @@ function ritmoViaje(e, r, st){
   // Lo de hoy no achica el presupuesto de hoy: el por día se calcula con lo que quedaba al empezar el día.
   // Solo si hoy te pasás, el exceso se reparte entre los días que faltan.
   const hoyD = hoy(), usadoHoy = gastosEv(e.id).filter(m => m.fecha === hoyD && !(isCard(m) && !pagoOtro(m)) && (m.viatico || (m.fase === 'viaje' && !pagoOtro(m) && !m.ajeno))).reduce((a, m) => a + enEv(m, e), 0);
-  const porDiaHoy = (r.queda + usadoHoy) / faltan, restoHoy = porDiaHoy - usadoHoy, siguen = faltan - 1;
-  let quedaDia, sub, mal;
-  if (restoHoy >= -0.005 || !siguen){ quedaDia = porDiaHoy; mal = porDiaHoy < porDia - 0.005; sub = `${restoHoy >= -0.005 ? `hoy te quedan ${fmtE(Math.max(0, restoHoy), e)}` : `hoy te pasaste ${fmtE(-restoHoy, e)}`} · ${faltan} ${faltan === 1 ? 'día' : 'días'} con hoy`; }
-  else { quedaDia = r.queda / siguen; mal = true; sub = `hoy te pasaste ${fmtE(-restoHoy, e)}: queda para ${siguen === 1 ? 'el día que falta' : `los ${siguen} días que faltan`}`; }
+  const porDiaHoy = (r.queda + usadoHoy) / faltan, siguen = faltan - 1;
+  // Lo que no gastás hoy se suma a los días que faltan; lo que te pasás, se descuenta de ellos.
+  let quedaDia, sub;
+  if (!siguen){ quedaDia = r.queda; sub = `último día · hoy llevás ${fmtE(usadoHoy, e)}`; }
+  else if (usadoHoy < 0.005){ quedaDia = r.queda / faltan; sub = `${faltan} días con hoy · ${fmtE(r.queda, e)}`; }
+  else { quedaDia = r.queda / siguen; sub = `${siguen === 1 ? 'el día que falta' : `los ${siguen} días que faltan`} · hoy llevás ${fmtE(usadoHoy, e)} de ${fmtE(porDiaHoy, e)}`; }
+  const mal = quedaDia < porDia - 0.005;
   return `<div class="minis">${box('Presupuesto por día', fmtE(porDia, e), `${largo} días de viaje`)}${box('Venís gastando', fmtE(gastoDia, e) + ' / día', `en ${llevo} ${llevo === 1 ? 'día' : 'días'}`, gastoDia > porDia + 0.005 ? 'mal' : 'bien')}${box('Te quedan por día', fmtE(quedaDia, e), sub, mal ? 'mal' : 'bien')}</div>`;
 }
 const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
