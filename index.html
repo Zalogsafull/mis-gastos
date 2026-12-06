@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 112; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 113; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1679,7 +1679,7 @@ const recCompartible = (p, pid) => !!p && (p.tipo === 'ingreso' || p.tipo === 'g
 const vaAlCompartido = (m, pid) => m.evento && (EV(m.evento) || {}).tipo === 'evento' ? m.tipo === 'gasto' && !m.liq && m.estado !== 'omitido' && evCompartible(EV(m.evento), pid)
   : m.carga && m.evento ? m.estado !== 'omitido' && evCompartible(EV(m.evento), pid) && (!m.aportePor || m.aportePor === pid)
   : m.plantilla && m.cargo === pid ? recCompartible(S.plant.find(p => p.id === m.plantilla), pid)
-  : (m.estado !== 'omitido' || m.rechazo) && !m.plantilla && (!m.evento || (evCompartible(EV(m.evento), pid) && !m.division && !m.ajeno && !m.carga && (!m.liq || m.saldo === pid))) && (m.saldo === pid || (m.tipo === 'gasto' && m.split && (m.split.con || []).length === 1 && m.split.con[0] === pid));
+  : (m.estado !== 'omitido' || m.rechazo) && !m.plantilla && (!m.evento || (evCompartible(EV(m.evento), pid) && !m.division && !m.ajeno && !m.carga && (!m.liq || m.saldo === pid))) && (m.saldo === pid || (m.tipo === 'gasto' && m.split && (m.split.con || []).length === 1 && m.split.con[0] === pid) || (m.tipo === 'gasto' && !m.split && m.viatico && !!m.evento)); // pagado con los viáticos, aunque sea solo tuyo: también descuenta de los viáticos de la otra persona
 // Viajes con esa persona: se comparten el viaje (nombre y fechas) y sus gastos divididos con ella. El presupuesto y el archivado son de cada uno.
 // Una comida o salida se comparte por el archivo de a dos si son ustedes dos (más invitados o personas sin correo); si hay más gente con correo, va por un archivo del grupo.
 const evCompartible = (e, pid) => !!e && !e.grupo && (e.participantes || []).some(p => p.id === pid) && (e.tipo === 'viaje' || !(e.participantes || []).some(p => p.id !== 'yo' && p.id !== pid && !p.invitado && (PER(p.id) || {}).email));
@@ -1748,7 +1748,7 @@ function aNeutro0(m, pid, L){
       medio: m.tipo === 'ingreso' ? (m.cuenta ? 'c:' + m.cuenta : undefined) : (m.medioOtro || undefined)}; // medio: la cuenta de quien recibe
     const e = m.evento && EV(m.evento); if (e && evCompartible(e, pid)){ p.ev = evDocId(e, L); p.fase = 'viaje'; } else if (m.shEv){ p.ev = m.shEv; p.fase = 'viaje'; }
     return p; }
-  const sp = m.split, pa = sp.partes || {};
+  const sp = m.split || {pagador:'yo', partes:{yo:100}}, pa = sp.partes || {}; // sin dividir (pagado con viáticos, solo tuyo): 100 % de quien lo cargó
   const g = {...base, tipo:'gasto', cat: m.shCat || m.cat, cuotas: Math.max(1, m.cuotas|0 || 1), mes: mesPer(m), pagador: sp.pagador === pid ? O : K, partes: {[K]: +pa.yo || 0, [O]: +pa[pid] || 0}, rev, sm: m.saldaMes ? true : undefined, tj: isCard(m) ? true : undefined,
     medio: sp.pagador === pid ? (m.medioOtro || undefined) : m.viatico ? undefined : m.tarjeta ? 't:' + m.tarjeta : m.cuenta ? 'c:' + m.cuenta : undefined}; // medio: con qué pagó quien pagó
   const e = m.evento && EV(m.evento); if (e && evCompartible(e, pid)){ g.ev = evDocId(e, L); g.fase = m.fase || 'viaje'; if (m.viatico) g.pozo = true; }
