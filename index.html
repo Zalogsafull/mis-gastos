@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 111; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 112; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2234,6 +2234,7 @@ async function sincronizarCon(x){
     if (!vaAlCompartido(m, pid)){ // dejó de ser compartido con esta persona: se borra del archivo
       if (a.docs[did] && tl > td){ delete a.docs[did]; a.meta[did] = {t: tl, del:true}; subir = true; } continue; }
     const n = {...aNeutro(m, pid, L), autor: (a.docs[did] || {}).autor || K};
+    if (a.docs[did]) for (const k of ['me', 'te', 'mev', 'ms', 'mc']) if (n[k] == null && a.docs[did][k] != null) n[k] = a.docs[did][k]; // datos que agregó la otra app: no se pierden
     if (!a.docs[did] && !(a.meta[did] || {}).del){ a.docs[did] = n; a.meta[did] = {t: tl || Date.now()}; subir = true; }
     else if (a.docs[did] && tl > td && canon(n) !== canon(a.docs[did])){ a.docs[did] = n; a.meta[did] = {t: tl}; subir = true; }
   }
@@ -2258,6 +2259,9 @@ async function sincronizarCon(x){
       const nuevo = deNeutro(d, pid, L); if (nuevo) escribir.push(['sh_' + did, {...nuevo, sh:{f:L.f, id:did}}]); continue; }
     const tl = (lm[m.id] || {}).t || 0;
     if (td > tl && canon(aNeutro(m, pid, L)) !== canon({...d, autor:undefined})) { const {id, ...prev} = m, n = deNeutro(d, pid, L, prev); if (n) escribir.push([m.id, {...prev, ...n, sh: m.sh}]); }
+    else if (m.evento && d.me != null && m.montoEv == null){ const {id, ...prev} = m, x = {montoEv: +d.me}; if (d.te) x.tasaEv = +d.te; // el monto fijo del viaje llega aunque lo local sea más nuevo
+      if (prev.shMon && prev.moneda !== (EV(m.evento) || {}).moneda){ const mev = monDeCod(d.mev); if (mev){ x.moneda = mev; x.monto = +d.me; x.tasa = tasaDe(mev); } }
+      escribir.push([m.id, {...prev, ...x}]); }
   }
   for (const [did, mt] of Object.entries(a.meta)) if (mt.del){ const m = porDoc[did]; if (m && mt.t > ((lm[m.id] || {}).t || 0)) borrarL.push(m.id); }
   for (const [id, d] of escribir){ const limpio = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)); await S.db.collection(COL.movs).doc(id).set(limpio); }
@@ -3902,7 +3906,9 @@ const quienPago = (m, e) => m.viatico ? 'los viáticos' : m.ajeno ? nomP(e, m.pa
 function resumenViaje(e){
   const gs = gastosEv(e.id), r = {pre:0, viaje:0, total:0, mia:0, n:gs.length, tarjeta:0, viat:0, cargas:0, legado:0};
   for (const m of gs){ const v = enEv(m, e); r.total += v; r.mia += v * parteMia(m); if (m.fase === 'viaje') r.viaje += v; else r.pre += v;
-    if (isCard(m) && !pagoOtro(m)) r.tarjeta += v; else if (m.viatico) r.viat += v; else if (m.fase === 'viaje' && !pagoOtro(m) && !m.ajeno) r.legado += v; }
+    // Lo que queda de viáticos tiene que dar igual en las dos apps: un gasto del viaje pagado con cuenta (no tarjeta) resta lo mismo lo haya pagado quien sea
+    const conTarjeta = pagoOtro(m) ? ((m.medioOtro || '')[0] === 't' || !!m.inicioCuotas) : isCard(m);
+    if (isCard(m) && !pagoOtro(m)) r.tarjeta += v; else if (m.viatico) r.viat += v; else if (m.fase === 'viaje' && !conTarjeta && !m.ajeno) r.legado += v; }
   r.aportes = aportesEv(e);
   r.cargas = cargasEv(e.id).reduce((a, m) => a + enEv(m, e), 0) + saldosEv(e.id).filter(m => m.viatico).reduce((a, m) => a + (m.tipo === 'ingreso' ? 1 : -1) * enEv(m, e), 0);
   r.usado = r.viat + r.legado; // legado: gastos del viaje cargados antes con una cuenta
@@ -4011,7 +4017,7 @@ function ritmoViaje(e, r, st){
   const gastoDia = r.usado / llevo;
   // Lo de hoy no achica el presupuesto de hoy: el por día se calcula con lo que quedaba al empezar el día.
   // Solo si hoy te pasás, el exceso se reparte entre los días que faltan.
-  const hoyD = hoy(), usadoHoy = gastosEv(e.id).filter(m => m.fecha === hoyD && !(isCard(m) && !pagoOtro(m)) && (m.viatico || (m.fase === 'viaje' && !pagoOtro(m) && !m.ajeno))).reduce((a, m) => a + enEv(m, e), 0);
+  const hoyD = hoy(), usadoHoy = gastosEv(e.id).filter(m => m.fecha === hoyD && (m.viatico || (m.fase === 'viaje' && !m.ajeno && !(pagoOtro(m) ? ((m.medioOtro || '')[0] === 't' || !!m.inicioCuotas) : isCard(m))))).reduce((a, m) => a + enEv(m, e), 0);
   const porDiaHoy = (r.queda + usadoHoy) / faltan, siguen = faltan - 1;
   // Lo que no gastás hoy se suma a los días que faltan; lo que te pasás, se descuenta de ellos.
   let quedaDia, sub;
