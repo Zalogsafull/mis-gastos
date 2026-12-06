@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 110; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 111; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -889,19 +889,27 @@ async function migrarInversiones(){
     await guardarCfg({cats: CATS().filter(c => !ids.has(c.id))});
   } catch(e){ registrarError('Pasar Inversiones a Vivienda', e); }
 }
-// Arreglo de una vez (se repite solo si queda algo): gastos de viaje propios sin la cotización del viaje, y gastos de la otra persona
-// en una moneda que antes no se reconocía (pesos argentinos con otro id) y quedaron como pesos uruguayos.
+// Arreglo de una vez (se repite solo si queda algo):
+// - gastos de viaje propios sin su monto fijo en la moneda del viaje (montoEv): se fija con tu cotización de hoy y se le pasa a la otra persona;
+// - gastos de la otra persona en una moneda que tenés con otro id (pesos argentinos): pasan a tu moneda;
+// - gastos de la otra persona en una moneda que no tenés, que llegaron con el monto sin convertir: se pasan a la moneda del viaje o a pesos.
 let MIGEV = false;
+const r2 = n => Math.round(n * 100) / 100;
+const montoEvDe = (m, e) => m.moneda === e.moneda ? +m.monto || 0 : r2((+m.monto || 0) * (m.tasa || tasaDe(m.moneda)) / (+m.tasaEv || tasaDe(e.moneda) || 1));
 function pendMigEv(){
-  const malEv = S.movs.filter(m => m.evento && !m.sh && m.tasaEv == null && (() => { const e = EV(m.evento); return e && e.moneda && !esPpal(e.moneda) && m.moneda !== e.moneda; })());
-  const malMon = S.movs.filter(m => m.shMon && m.sh && +m.tasa > 0).map(m => { const c = S.cfg.monedas.filter(x => !esPpal(x.id) && x.id !== m.shMon && +x.tasa > 0 && Math.max(+x.tasa, +m.tasa) / Math.min(+x.tasa, +m.tasa) < 1.5); return c.length === 1 ? [m, c[0].id] : null; }).filter(Boolean);
-  return {malEv, malMon};
+  const malEv = S.movs.filter(m => m.evento && !m.sh && m.montoEv == null && (EV(m.evento) || {}).moneda);
+  const malMon = S.movs.filter(m => m.shMon && m.sh && m.shMonto == null && +m.tasa > 0).map(m => { const c = S.cfg.monedas.filter(x => !esPpal(x.id) && x.id !== m.shMon && +x.tasa > 0 && Math.max(+x.tasa, +m.tasa) / Math.min(+x.tasa, +m.tasa) < 1.5); return c.length === 1 ? [m, c[0].id] : null; }).filter(Boolean);
+  const sinConv = S.movs.filter(m => m.shMon && m.sh && m.shMonto == null && !malMon.some(([x]) => x === m));
+  return {malEv, malMon, sinConv};
 }
-async function migrarViajes(){
+async function migrarCotizViajes(){
   if (MIGEV) return; MIGEV = true;
-  try { const {malEv, malMon} = pendMigEv();
-    for (const m of malEv){ const {id, ...d} = m; await S.db.collection(COL.movs).doc(id).set({...d, tasaEv: tasaDe(EV(m.evento).moneda)}); }
+  try { const {malEv, malMon, sinConv} = pendMigEv();
+    for (const m of malEv){ const {id, ...d} = m, e = EV(m.evento); await S.db.collection(COL.movs).doc(id).set({...d, montoEv: montoEvDe(m, e), tasaEv: m.tasaEv || tasaDe(e.moneda)}); }
     for (const [m, mon] of malMon){ const {id, ...d} = m; await S.db.collection(COL.movs).doc(id).set({...d, moneda: mon, shMon: null}); }
+    for (const m of sinConv){ const {id, ...d} = m, e = m.evento && EV(m.evento), orig = {shMonto: +m.monto || 0, shTasa: +m.tasa || 0};
+      const conv = e && e.moneda && m.montoEv != null ? {moneda: e.moneda, monto: +m.montoEv, tasa: tasaDe(e.moneda)} : {moneda: monP().id, monto: r2((+m.monto || 0) * (+m.tasa || 1)), tasa: 1};
+      await S.db.collection(COL.movs).doc(id).set({...d, ...conv, ...orig}); }
   } catch(e){ registrarError('Arreglar viajes', e); }
 }
 async function migrarPagosCubiertos(){
@@ -1720,6 +1728,10 @@ function aNeutro(m, pid, L){
   const r = aNeutro0(m, pid, L); if (!r) return r;
   if (r.moneda && !m.shMon){ const c = codMon(r.moneda); if (c && c !== r.moneda) r.mc = c; }
   if (m.evento && m.tasaEv) r.te = m.tasaEv;
+  if (m.evento && m.montoEv != null){ r.me = +m.montoEv; const e = EV(m.evento); if (e && e.moneda) r.mev = codMon(e.moneda) || e.moneda; }
+  if (m.shTasa) r.tasa = +m.shTasa;
+  if (m.shMon){ if (m.shMonto != null) r.monto = +m.shMonto; if (m.shSim) r.ms = m.shSim; }
+  else if (r.moneda && !esPpal(r.moneda) && S.cfg.monedas.some(x => x.id === r.moneda)) r.ms = MON(r.moneda).simbolo;
   return r;
 }
 function aNeutro0(m, pid, L){
@@ -1745,9 +1757,19 @@ function aNeutro0(m, pid, L){
 }
 // Registro neutro → movimiento de la app (para lo que cargó la otra persona)
 function deNeutro(d, pid, L, previo){
-  if (d && d.moneda && !S.cfg.monedas.some(x => x.id === d.moneda)){ const id = monDeCod(d.mc || d.moneda); if (id) d = {...d, moneda: id}; } // misma moneda con otro id en la otra app
+  let orig = null;
+  if (d && d.moneda && !S.cfg.monedas.some(x => x.id === d.moneda)){ const id = monDeCod(d.mc || d.moneda);
+    if (id) d = {...d, moneda: id}; // misma moneda con otro id en la otra app
+    else { // una moneda que no tenés: se ve en la moneda del viaje (con su monto fijo) o en pesos, y se guarda la original para devolverla tal cual
+      orig = {shMon: d.moneda, shMonto: +d.monto || 0, shTasa: +d.tasa || 0, shSim: d.ms || null};
+      const mev = d.me != null && monDeCod(d.mev);
+      d = mev ? {...d, moneda: mev, monto: +d.me, tasa: tasaDe(mev)} : {...d, moneda: monP().id, monto: r2((+d.monto || 0) * (+d.tasa || 1)), tasa: 1}; } }
   const m = deNeutro0(d, pid, L, previo);
-  if (m && d.te && m.evento) m.tasaEv = +d.te; if (!m || d.tipo === 'gev' || d.tipo === 'aporte') return m;
+  if (m && orig) Object.assign(m, orig);
+  if (m && d.te && m.evento) m.tasaEv = +d.te;
+  if (m && d.me != null && m.evento) m.montoEv = +d.me;
+  // Un gasto de viaje de la otra persona en dólares (u otra moneda) cuenta en tu mes con tu cotización; la suya se guarda para devolvérsela igual
+  if (m && m.evento && !orig && !esPpal(m.moneda) && tasaDe(m.moneda)){ m.shTasa = +d.tasa || m.tasa; m.tasa = tasaDe(m.moneda); } if (!m || d.tipo === 'gev' || d.tipo === 'aporte') return m;
   const K = L.yo, prev = previo || {};
   m.deOtro = previo ? (prev.deOtro || null) : pid; // lo cargó la otra persona: queda para revisar mientras esté pendiente
   if (d.tipo === 'cuota') return m;
@@ -2323,8 +2345,11 @@ async function guardarCfg(patch){
 async function guardar(id, data){
   if (!S.db) { toast('Sin conexión con la base de datos'); return false; }
   if (!S.cfgExiste && !(await guardarCfg({}))) return false; // la primera vez fija el mes de inicio y la configuración
-  if (data && data.evento && data.tasaEv == null){ const e = EV(data.evento), prev = id && S.movs.find(x => x.id === id);
-    if (e && e.moneda && !esPpal(e.moneda)) data.tasaEv = prev && prev.tasaEv && prev.evento === data.evento ? prev.tasaEv : tasaDe(e.moneda); }
+  if (data && data.evento){ const e = EV(data.evento), prev = id && S.movs.find(x => x.id === id);
+    // La moneda del viaje manda: el monto en esa moneda se calcula una vez, con tu cotización, y queda fijo (no se recalcula en ninguna app)
+    if (e && e.moneda){ const igual = prev && prev.montoEv != null && prev.evento === data.evento && +prev.monto === +data.monto && prev.moneda === data.moneda;
+      if (data.tasaEv == null) data.tasaEv = igual && prev.tasaEv ? prev.tasaEv : tasaDe(e.moneda);
+      if (igual || (data.sh && prev && prev.montoEv != null)) data.montoEv = prev.montoEv; else data.montoEv = montoEvDe({...data, tasaEv: data.tasaEv}, e); } }
   try { await S.db.collection(COL.movs).doc(id || undefined).set(data); return true; }
   catch(e){ toast(e && e.code === 'invalid_argument' ? 'No tenés permiso para guardar en esta app' : 'No se pudo guardar. Probá de nuevo.'); return false; }
 }
@@ -2359,7 +2384,7 @@ function render(){
   if (!MIGINV && puedeMigrar() && Object.values(S.ready).every(Boolean) && CATS().some(c => esInv(c.id))) setTimeout(migrarInversiones, 120);
   if (!GUARDANDO_CIERRE && puedeMigrar() && Object.values(S.ready).every(Boolean) && faltanCierres()) setTimeout(guardarCierres, 200);
   if (!MIGPAG && puedeMigrar() && Object.values(S.ready).every(Boolean) && hayDescontadoConPago()) setTimeout(migrarPagosCubiertos, 150);
-  if (!MIGEV && puedeMigrar() && Object.values(S.ready).every(Boolean)){ const q = pendMigEv(); if (q.malEv.length || q.malMon.length) setTimeout(migrarViajes, 200); }
+  if (!MIGEV && puedeMigrar() && Object.values(S.ready).every(Boolean)){ const q = pendMigEv(); if (q.malEv.length || q.malMon.length || q.sinConv.length) setTimeout(migrarCotizViajes, 200); }
   if (!MIGVJ && puedeMigrar() && Object.values(S.ready).every(Boolean) && (S.evs || []).some(e => e.tipo === 'viaje')) setTimeout(migrarViajes, 80);
   if (!S.cfg.migRec && !MIGREC && puedeMigrar() && Object.values(S.ready).every(Boolean) && ((S.cfg.cats || []).some(c => c.id === 'Fijos') || (S.cfg.subs || []).length)) setTimeout(migrarRecurrentes, 50);
   if (lsGet(LS_UNIRSE) && !S.unirseVisto && S.modo === 'local' && Object.values(S.ready).every(Boolean) && !$('#overlay').innerHTML){ S.unirseVisto = true; setTimeout(abrirUnirse, 300); }
@@ -2437,7 +2462,7 @@ function filaMov(x){
   if (m.saldo && m.enPesos) extra.push(`<span class="pill">Pagado en pesos a $ ${esc(dec(m.tasa))}</span>`);
   if (m.saldo && +m.cubre > 0) extra.push(`<span class="pill">Total ${esc(fmtM(m))}, incluye ${esc(fmtEn(+m.cubre, m.moneda))} de recurrentes</span>`); // el total es informativo: lo de los recurrentes ya está en ellos
   const pv = m.virtual === 'plant' && S.plant.find(x => x.id === m.pid);
-  const meta = [x.ef, m.virtual === 'plant' ? (pv && +pv.vence ? 'vence el ' + pv.vence : 'monto habitual') : m.virtual ? 'este mes' : dia(m.fecha), etiqueta(m), isCard(m) ? '' : medioTxt(m), !esPpal(m.moneda) ? fmtM(m) + (x.cuotas>1?' total':'') : '', m.traslado && +m.traslado.monto ? (m.traslado.monto > 0 ? `pasan ${fmtEn(m.traslado.monto, m.traslado.moneda)} al mes siguiente` : `${fmtEn(-m.traslado.monto, m.traslado.moneda)} a favor para el mes siguiente`) : ''].filter(Boolean).join(' · ');
+  const meta = [x.ef, m.virtual === 'plant' ? (pv && +pv.vence ? 'vence el ' + pv.vence : 'monto habitual') : m.virtual ? 'este mes' : dia(m.fecha), etiqueta(m), isCard(m) ? '' : medioTxt(m), !esPpal(m.moneda) ? fmtM(m) + (x.cuotas>1?' total':'') : '', m.shMon && m.shMonto != null ? `${m.shSim || 'otra moneda'} ${nf(+m.shMonto, 2)} originales` : '', m.traslado && +m.traslado.monto ? (m.traslado.monto > 0 ? `pasan ${fmtEn(m.traslado.monto, m.traslado.moneda)} al mes siguiente` : `${fmtEn(-m.traslado.monto, m.traslado.moneda)} a favor para el mes siguiente`) : ''].filter(Boolean).join(' · ');
   return `<div class="row click" ${accionFila(x)}><div class="t">${esc(m.concepto || TIPOS[m.tipo] || '')}${extra.join('')}</div><div class="m">${esc(meta)}</div><div class="a num ${pos?'pos':''}">${pos?'+ ':''}${fmt(x.uyu)}</div></div>`;
 }
 
@@ -3854,7 +3879,7 @@ const EST_PILL = {activo:'ev', proximo:'est', terminado:'pend', archivado:'est'}
 const rangoEv = e => e.hasta && e.hasta !== e.desde ? `${dia(e.desde)} al ${dia(e.hasta)}` : dia(e.desde);
 // En un viaje cada gasto se pasa a la moneda del viaje con las cotizaciones de quien lo cargó (tasa de su moneda y tasaEv de la del viaje, ese día),
 // así las dos apps ven los mismos dólares aunque cada una tenga su cotización.
-const enEv = (m, e) => m.moneda === e.moneda ? (+m.monto || 0) : (+m.monto || 0) * (m.tasa || tasaDe(m.moneda)) / (+m.tasaEv || tasaDe(e.moneda) || 1);
+const enEv = (m, e) => m.moneda === e.moneda ? (+m.monto || 0) : m.montoEv != null ? +m.montoEv : (+m.monto || 0) * (m.tasa || tasaDe(m.moneda)) / (+m.tasaEv || tasaDe(e.moneda) || 1);
 const fmtE = (n, e) => fmtEn(n, e.moneda);
 const nomP = (e, id) => id === 'yo' ? miNombre() : ((e.participantes || []).find(p => p.id === id)?.nombre || nomPer(id));
 const gastosEv = id => S.movs.filter(m => m.evento === id && m.tipo === 'gasto' && m.estado !== 'omitido' && !m.liq && !m.carga);
@@ -4061,7 +4086,7 @@ function vEvento(e){
   const filaG = m => {
     const card = isCard(m), medio = m.ajeno || pagoOtro(m) ? `pagó ${quienPago(m, e)}` : card ? nomTj(m.tarjeta) + (m.cuotas > 1 ? ` · ${m.cuotas} cuotas` : '') : m.viatico ? 'viáticos' : nomCta(m.cuenta), pm = parteMia(m);
     const act = viaje ? `data-act="edit" data-id="${m.id}"` : `data-act="evgasto" data-id="${m.id}"`;
-    return `<div class="row click" ${act}><div class="t">${esc(m.concepto)}</div><div class="m">${dia(m.fecha)} · ${esc(nomCat(m.cat))} · ${esc(medio)}${pm < 1 ? ` · tu parte ${fmtE(enEv(m, e) * pm, e)}` : ''}</div><div class="a num">${fmtE(enEv(m, e), e)}</div></div>`;
+    return `<div class="row click" ${act}><div class="t">${esc(m.concepto)}</div><div class="m">${dia(m.fecha)} · ${esc(nomCat(m.cat))} · ${esc(medio)}${m.moneda !== e.moneda ? ` · ${esc(fmtM(m))}` : m.shMon && m.shMonto != null ? ` · ${esc(m.shSim || 'otra moneda')} ${nf(+m.shMonto, 2)}` : ''}${pm < 1 ? ` · tu parte ${fmtE(enEv(m, e) * pm, e)}` : ''}</div><div class="a num">${fmtE(enEv(m, e), e)}</div></div>`;
   };
   const lista = (t, xs, vacio, boton) => `<section class="panel"><h2>${t} <span class="num">${fmtE(xs.reduce((a, m) => a + enEv(m, e), 0), e)}</span></h2><div class="list">${xs.length ? xs.map(filaG).join('') : `<p class="empty">${vacio}</p>`}</div>${boton && abierto ? `<div class="chips" style="margin-top:8px">${boton}</div>` : ''}</section>`;
   let cuerpo;
