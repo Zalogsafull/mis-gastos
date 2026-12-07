@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 114; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 115; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -3986,11 +3986,12 @@ function bandejaRevisar(){
     <p class="note" style="margin:0 0 4px">Lo cargó la otra persona y toca tu plata: confirmá con qué lo pagaste o en qué cuenta entró, o avisale si no es así.</p>${items.map(fila).join('')}</section>`;
 }
 function tarjetaViajes(){
-  // En el mes actual: todo lo que no está archivado. En cualquier mes: los viajes y salidas que caen en ese mes, aunque duren más de uno.
+  // En la pantalla principal solo los viajes y salidas próximos (desde 15 días antes) y en curso. Cuando terminan, quedan solo en la sección Viajes.
   const cae = e => mesDe(e.desde) <= S.mes && mesDe(e.hasta || e.desde) >= S.mes;
+  const ANTES = 15;
   const largo2 = e => mesDe(e.desde) !== mesDe(e.hasta || e.desde);
   const delMes = e => gastosEv(e.id).filter(m => mesDe(m.fecha) === S.mes).reduce((a, m) => a + enEv(m, e), 0);
-  return (S.evs || []).filter(e => estadoEv(e) !== 'archivado' ? (S.mes === hoyMes() || cae(e)) : cae(e)).sort((a, b) => (a.desde || '').localeCompare(b.desde || '')).map(e => {
+  return (S.evs || []).filter(e => { const st = estadoEv(e); return S.mes === hoyMes() && (st === 'activo' || (st === 'proximo' && diasEntre(hoy(), e.desde) <= ANTES)); }).sort((a, b) => (a.desde || '').localeCompare(b.desde || '')).map(e => {
     const st = estadoEv(e);
     if (e.tipo !== 'viaje'){
       const yo = (balancesEv(e).yo || 0) / 100, tot = gastosEv(e.id).reduce((a, m) => a + enEv(m, e), 0);
