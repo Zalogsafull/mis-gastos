@@ -534,7 +534,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 115; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 116; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1659,7 +1659,8 @@ function desconectarDrive(){
   render(); toast('Drive desconectado. Tus datos siguen en este dispositivo y en tu Drive.');
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && driveConectado() && tokenValido()) sincronizar(false); });
-window.addEventListener('online', () => { if (driveConectado() && D.pendiente) sincronizar(false); });
+window.addEventListener('online', () => { if (driveConectado()) sincronizar(false); else render(); });
+window.addEventListener('offline', () => render());
 // ---------- Gastos compartidos entre dos personas (un archivo en Drive que usan las dos apps) ----------
 // Quien invita crea el archivo en su Drive y se lo comparte por correo. La otra persona abre el enlace, lo elige una vez
 // en el selector de Google (así su app puede leerlo) y queda vinculada. Desde ahí se sincroniza junto con Drive.
@@ -2431,6 +2432,7 @@ function banner(){
   if (S.sinGuardar) return `<div class="panel status warn">Este navegador no deja guardar datos (¿modo privado o incógnito?). Lo que cargues se pierde al cerrar la página.</div>`;
   if (driveConectado()){
     if (D.necesitaToque && (S.view === 'inicio' || D.pendiente)) return `<div class="panel status" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${D.pendiente ? 'Hay cambios sin subir a tu Google Drive.' : 'Tocá para traer y subir los cambios de tu Google Drive.'}</span><button class="btn primary" data-act="drivesync">Sincronizar</button></div>`;
+    if (navigator.onLine === false) return `<div class="status warn">Sin conexión: ves lo guardado en el teléfono. Podés cargar y editar, y se sube a Drive cuando vuelva internet.</div>`;
     if (D.error) return `<div class="status warn">${esc(D.error)}</div>`;
     return '';
   }
@@ -4689,6 +4691,7 @@ document.addEventListener('click', async ev => {
   if (a === 'driveconectar'){ conectarDrive(); return; }
   if (a === 'drivesync'){ sincronizarConToque(); return; }
   if (a === 'actualizarapp'){ // trae y sube lo de Drive, busca la versión nueva de la app y recarga
+    if (navigator.onLine === false){ toast('Sin conexión: cuando vuelva internet se sube lo que cargaste'); return; }
     if (t.classList.contains('girando')) return; t.classList.add('girando');
     try {
       if (driveConectado()){ if (!tokenValido()) await pedirToken(''); await sincronizar(true); }
