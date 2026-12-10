@@ -396,26 +396,61 @@ a.btn{text-decoration:none;display:inline-block}
 .catrow .cs{grid-column:1/-1;font-size:12px;color:var(--muted)}
 .catrow .cb{grid-column:1/-1;display:block;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 9%,transparent);margin-top:2px}
 .catrow .cb b{display:block;height:100%;border-radius:3px}
-/* Tema Billete: verde agua de los billetes, violeta y dorado */
-:root[data-theme="billete"]{
+/* Temas: Billete (verde agua, violeta y dorado) y Rambla (azul noche, naranja y celeste), cada uno claro y oscuro */
+:root[data-theme="billete"][data-modo="claro"]{
   --bg:#E6EEE8; --surface:#F6F9F6; --raise:#EDF3EF; --ink:#15302B; --muted:#4E655E; --line:#C7D6CD;
   --accent:#5E3A93; --accent-ink:#ffffff; --accent-soft:#E7DFF2;
   --pend:#8A5A12; --pend-soft:#F3E6CC; --good:#23704F; --good-soft:#D7EBDF; --bad:#A8402F; --bad-soft:#F4DCD6;
-  --c-fijos:#6c7f93; --c-super:#23907f; --c-extras:#5E3A93; --c-tarjeta:#8a5cc2; --c-otras:#a9b2bc; --c-inv:#2f7f95; --c-ali:#B7791F; --c-salud:#c2456b; --c-vest:#5b6fd6; --c-ahorro:#23704F; --c-ing:#15302B; --hero-ok:#7FC4A4; --hero-mal:#E39A86; --viaje:#B7791F; --viaje-ink:#ffffff; --viaje-soft:#F1E4CC;
-  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif; --f-body:"Public Sans", ui-sans-serif, system-ui, sans-serif;
-  color-scheme:light}
+  --c-fijos:#6c7f93; --c-super:#23907f; --c-tarjeta:#8a5cc2; --c-otras:#a9b2bc; --c-inv:#2f7f95; --c-ali:#c27a1d; --c-salud:#c2456b; --c-vest:#5b6fd6; --c-extras:#5E3A93; --c-ahorro:#23704F; --c-ing:#15302B; --hero-ok:#7FC4A4; --hero-mal:#E39A86; --viaje:#B7791F; --viaje-ink:#ffffff; --viaje-soft:#F1E4CC;
+  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif; --f-body:"Public Sans", ui-sans-serif, system-ui, sans-serif; color-scheme:light}
+:root[data-theme="billete"][data-modo="oscuro"]{
+  --bg:#0E1C19; --surface:#152A25; --raise:#1B342E; --ink:#E5F0EA; --muted:#9BB4AA; --line:#284840;
+  --accent:#B79BE8; --accent-ink:#160E24; --accent-soft:#2C2540;
+  --pend:#E3B45E; --pend-soft:#3A2D14; --good:#7FD1A8; --good-soft:#143326; --bad:#F0907A; --bad-soft:#3E1F18;
+  --c-fijos:#8fa2b6; --c-super:#43c2ad; --c-tarjeta:#b48ee8; --c-otras:#66717d; --c-inv:#6cc3d8; --c-ali:#e3a54b; --c-salud:#ec7aa0; --c-vest:#98a6f5; --c-extras:#B79BE8; --c-ahorro:#7FD1A8; --c-ing:#E5F0EA; --hero-ok:#7FC4A4; --hero-mal:#E39A86; --viaje:#E0B654; --viaje-ink:#1C1405; --viaje-soft:#3A2F14;
+  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif; --f-body:"Public Sans", ui-sans-serif, system-ui, sans-serif; color-scheme:dark}
 :root[data-theme="billete"] .hero{--bg:#F1F6F2;--hero-ok:#7FC4A4;--hero-mal:#E39A86;--flow-sal:#D8B44A;--flow-aho:#7FC4A4;background:#15302B repeating-radial-gradient(circle at 110% -10%,rgba(255,255,255,.05) 0 2px,transparent 2px 9px)}
+:root[data-theme="billete"][data-modo="oscuro"] .hero{background:#1F4A3F repeating-radial-gradient(circle at 110% -10%,rgba(255,255,255,.05) 0 2px,transparent 2px 9px)}
 :root[data-theme="billete"] .hero .big{font-weight:800;letter-spacing:-.03em}
-/* Tema Rambla: azul noche con naranja de atardecer y celeste */
-:root[data-theme="rambla"]{
+:root[data-theme="rambla"][data-modo="oscuro"]{
   --bg:#0E1B2A; --surface:#15273A; --raise:#1B3047; --ink:#EAF1F7; --muted:#9EB2C5; --line:#24394F;
   --accent:#F2A65A; --accent-ink:#1A1208; --accent-soft:#3A2A17;
   --pend:#F2B661; --pend-soft:#3A2A14; --good:#6FD3A4; --good-soft:#123326; --bad:#F08A72; --bad-soft:#3E1D17;
-  --c-fijos:#8fa2b6; --c-super:#43c2ad; --c-extras:#62C1E0; --c-tarjeta:#b48ee8; --c-otras:#66717d; --c-inv:#6cc3d8; --c-ali:#e3a54b; --c-salud:#ec7aa0; --c-vest:#98a6f5; --c-ahorro:#6FD3A4; --c-ing:#EAF1F7; --hero-ok:#6FD3A4; --hero-mal:#F08A72; --viaje:#F2A65A; --viaje-ink:#1A1208; --viaje-soft:#3A2A17;
-  --f-display:"Sora", ui-sans-serif, system-ui, sans-serif; --f-body:"Sora", ui-sans-serif, system-ui, sans-serif; --r:16px;
-  color-scheme:dark}
-:root[data-theme="rambla"] .hero{--bg:#EAF1F7;--flow-sal:#F2A65A;--flow-aho:#62C1E0;background:linear-gradient(160deg,#1C3550,#132637)}
+  --c-fijos:#8fa2b6; --c-super:#43c2ad; --c-tarjeta:#b48ee8; --c-otras:#66717d; --c-inv:#6cc3d8; --c-ali:#e3a54b; --c-salud:#ec7aa0; --c-vest:#98a6f5; --c-extras:#62C1E0; --c-ahorro:#6FD3A4; --c-ing:#EAF1F7; --hero-ok:#6FD3A4; --hero-mal:#F08A72; --viaje:#F2A65A; --viaje-ink:#1A1208; --viaje-soft:#3A2A17;
+  --f-display:"Sora", ui-sans-serif, system-ui, sans-serif; --f-body:"Sora", ui-sans-serif, system-ui, sans-serif; --r:16px; color-scheme:dark}
+:root[data-theme="rambla"][data-modo="claro"]{
+  --bg:#EDF2F7; --surface:#FFFFFF; --raise:#F4F7FA; --ink:#0F1E2E; --muted:#4F6276; --line:#D2DCE6;
+  --accent:#B8600F; --accent-ink:#ffffff; --accent-soft:#F7E6D3;
+  --pend:#9A5B0C; --pend-soft:#F6E7CF; --good:#1F7A55; --good-soft:#DDF0E6; --bad:#B33C2B; --bad-soft:#FAE6E2;
+  --c-fijos:#6c7f93; --c-super:#23907f; --c-tarjeta:#8a5cc2; --c-otras:#a9b2bc; --c-inv:#2f7f95; --c-ali:#c27a1d; --c-salud:#c2456b; --c-vest:#5b6fd6; --c-extras:#1F86B0; --c-ahorro:#1F7A55; --c-ing:#0F1E2E; --hero-ok:#6FD3A4; --hero-mal:#F08A72; --viaje:#B8600F; --viaje-ink:#ffffff; --viaje-soft:#F7E6D3;
+  --f-display:"Sora", ui-sans-serif, system-ui, sans-serif; --f-body:"Sora", ui-sans-serif, system-ui, sans-serif; --r:16px; color-scheme:light}
+:root[data-theme="rambla"] .hero{--bg:#EAF1F7;--hero-ok:#6FD3A4;--hero-mal:#F08A72;--flow-sal:#F2A65A;--flow-aho:#62C1E0;background:linear-gradient(160deg,#1C3550,#132637)}
 :root[data-theme="rambla"] .hero .big{letter-spacing:-.03em}
+/* Color de acento elegido (si no, el del tema), en su versión clara u oscura */
+:root[data-modo="claro"][data-acento="azul"]{--accent:#1d68b0;--accent-ink:#ffffff;--accent-soft:color-mix(in srgb,#1d68b0 13%,var(--surface))}
+:root[data-modo="oscuro"][data-acento="azul"]{--accent:#64a9ec;--accent-ink:#0d131a;--accent-soft:color-mix(in srgb,#64a9ec 22%,var(--bg))}
+:root[data-modo="claro"][data-acento="verde"]{--accent:#1f7a4a;--accent-ink:#ffffff;--accent-soft:color-mix(in srgb,#1f7a4a 13%,var(--surface))}
+:root[data-modo="oscuro"][data-acento="verde"]{--accent:#5ec48d;--accent-ink:#0d131a;--accent-soft:color-mix(in srgb,#5ec48d 22%,var(--bg))}
+:root[data-modo="claro"][data-acento="violeta"]{--accent:#6a4bc4;--accent-ink:#ffffff;--accent-soft:color-mix(in srgb,#6a4bc4 13%,var(--surface))}
+:root[data-modo="oscuro"][data-acento="violeta"]{--accent:#a993f0;--accent-ink:#0d131a;--accent-soft:color-mix(in srgb,#a993f0 22%,var(--bg))}
+:root[data-modo="claro"][data-acento="naranja"]{--accent:#b45309;--accent-ink:#ffffff;--accent-soft:color-mix(in srgb,#b45309 13%,var(--surface))}
+:root[data-modo="oscuro"][data-acento="naranja"]{--accent:#f0a24a;--accent-ink:#0d131a;--accent-soft:color-mix(in srgb,#f0a24a 22%,var(--bg))}
+:root[data-modo="claro"][data-acento="rosa"]{--accent:#b8336a;--accent-ink:#ffffff;--accent-soft:color-mix(in srgb,#b8336a 13%,var(--surface))}
+:root[data-modo="oscuro"][data-acento="rosa"]{--accent:#ee86b0;--accent-ink:#0d131a;--accent-soft:color-mix(in srgb,#ee86b0 22%,var(--bg))}
+:root[data-modo="claro"][data-acento="turquesa"]{--accent:#0f7c83;--accent-ink:#ffffff;--accent-soft:color-mix(in srgb,#0f7c83 13%,var(--surface))}
+:root[data-modo="oscuro"][data-acento="turquesa"]{--accent:#4cc9cf;--accent-ink:#0d131a;--accent-soft:color-mix(in srgb,#4cc9cf 22%,var(--bg))}
+:root[data-modo="claro"][data-acento2="naranja"]{--viaje:#c2410c;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#c2410c 14%,var(--surface))}
+:root[data-modo="oscuro"][data-acento2="naranja"]{--viaje:#fb923c;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#fb923c 20%,var(--bg))}
+:root[data-modo="claro"][data-acento2="verde"]{--viaje:#1f7a4a;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#1f7a4a 14%,var(--surface))}
+:root[data-modo="oscuro"][data-acento2="verde"]{--viaje:#5ec48d;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#5ec48d 20%,var(--bg))}
+:root[data-modo="claro"][data-acento2="violeta"]{--viaje:#6a4bc4;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#6a4bc4 14%,var(--surface))}
+:root[data-modo="oscuro"][data-acento2="violeta"]{--viaje:#a78bfa;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#a78bfa 20%,var(--bg))}
+:root[data-modo="claro"][data-acento2="rosa"]{--viaje:#b8336a;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#b8336a 14%,var(--surface))}
+:root[data-modo="oscuro"][data-acento2="rosa"]{--viaje:#f472b6;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#f472b6 20%,var(--bg))}
+:root[data-modo="claro"][data-acento2="turquesa"]{--viaje:#0f7c83;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#0f7c83 14%,var(--surface))}
+:root[data-modo="oscuro"][data-acento2="turquesa"]{--viaje:#2dd4bf;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#2dd4bf 20%,var(--bg))}
+:root[data-modo="claro"][data-acento2="azul"]{--viaje:#1d68b0;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#1d68b0 14%,var(--surface))}
+:root[data-modo="oscuro"][data-acento2="azul"]{--viaje:#64a9ec;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#64a9ec 20%,var(--bg))}
 </style>
 
 <div class="app">
@@ -566,7 +601,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 117; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 118; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2334,24 +2369,33 @@ function alternarSeccion(h){
 document.addEventListener('click', ev => { const h = ev.target.closest('.plegable > h2'); if (h && !ev.target.closest('button, a, input')) alternarSeccion(h); });
 document.addEventListener('keydown', ev => { const h = ev.target.closest && ev.target.closest('.plegable > h2'); if (h && (ev.key === 'Enter' || ev.key === ' ') && ev.target === h){ ev.preventDefault(); alternarSeccion(h); } });
 // ---------- Apariencia: se guarda en este dispositivo ----------
-const TEMAS = [['auto','Automático'], ['light','Claro'], ['dark','Oscuro'], ['oscuro-marcado','Oscuro marcado'], ['billete','Billete'], ['rambla','Rambla']];
-const ACENTOS = [["azul", "Azul", "#1d68b0"], ["verde", "Verde", "#1f7a4a"], ["violeta", "Violeta", "#6a4bc4"], ["naranja", "Naranja", "#b45309"], ["rosa", "Rosa", "#b8336a"], ["turquesa", "Turquesa", "#0f7c83"]];
-const ACENTOS2 = [['amarillo', 'Amarillo', '#b0600c']].concat([["naranja", "Naranja", "#c2410c"], ["verde", "Verde", "#1f7a4a"], ["violeta", "Violeta", "#6a4bc4"], ["rosa", "Rosa", "#b8336a"], ["turquesa", "Turquesa", "#0f7c83"], ["azul", "Azul", "#1d68b0"]]);
-const acento2Actual = () => { const a = lsGet('misgastos.acento2'); return ACENTOS2.some(x => x[0] === a) ? a : 'amarillo'; };
-function aplicarAcento2(a){ const el = document.documentElement; if (!a || a === 'amarillo') delete el.dataset.acento2; else el.dataset.acento2 = a; }
+// Apariencia: dos temas (Billete y Rambla), cada uno claro y oscuro; Automático sigue al celular. El acento es el del tema o uno elegido.
+const TEMAS = [['rambla','Rambla'], ['billete','Billete']];
+const MODOSCOLOR = [['auto','Automático'], ['claro','Claro'], ['oscuro','Oscuro']];
+const ACENTOS = [['tema', 'El del tema', ''], ["azul", "Azul", "#1d68b0"], ["verde", "Verde", "#1f7a4a"], ["violeta", "Violeta", "#6a4bc4"], ["naranja", "Naranja", "#b45309"], ["rosa", "Rosa", "#b8336a"], ["turquesa", "Turquesa", "#0f7c83"]];
+const ACENTOS2 = [['tema', 'El del tema', '']].concat([["naranja", "Naranja", "#c2410c"], ["verde", "Verde", "#1f7a4a"], ["violeta", "Violeta", "#6a4bc4"], ["rosa", "Rosa", "#b8336a"], ["turquesa", "Turquesa", "#0f7c83"], ["azul", "Azul", "#1d68b0"]]);
+const acento2Actual = () => { const a = lsGet('misgastos.acento2T'); return ACENTOS2.some(x => x[0] === a) ? a : 'tema'; };
+function aplicarAcento2(a){ const el = document.documentElement; if (!a || a === 'tema') delete el.dataset.acento2; else el.dataset.acento2 = a; }
 aplicarAcento2(acento2Actual());
-const acentoActual = () => { const a = lsGet('misgastos.acento'); return ACENTOS.some(x => x[0] === a) ? a : 'azul'; };
-function aplicarAcento(a){ const el = document.documentElement; if (!a || a === 'azul') delete el.dataset.acento; else el.dataset.acento = a; }
+const acentoActual = () => { const a = lsGet('misgastos.acentoT'); return ACENTOS.some(x => x[0] === a) ? a : 'tema'; };
+function aplicarAcento(a){ const el = document.documentElement; if (!a || a === 'tema') delete el.dataset.acento; else el.dataset.acento = a; }
 aplicarAcento(acentoActual());
-const temaActual = () => { const t = lsGet('misgastos.tema'); return TEMAS.some(x => x[0] === t) ? t : 'auto'; };
-function aplicarTema(t){
-  const el = document.documentElement;
-  if (!t || t === 'auto') delete el.dataset.theme; else el.dataset.theme = t;
-  const oscuro = t === 'dark' || t === 'oscuro-marcado' || t === 'rambla' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = t === 'oscuro-marcado' ? '#0b1117' : t === 'rambla' ? '#0E1B2A' : t === 'billete' ? '#E6EEE8' : oscuro ? '#0d131a' : '#eef2f6';
+const temaActual = () => { const t = lsGet('misgastos.tema'); return TEMAS.some(x => x[0] === t) ? t : 'rambla'; };
+const modoActual = () => { let m = lsGet('misgastos.modoColor');
+  if (!MODOSCOLOR.some(x => x[0] === m)){ const v = lsGet('misgastos.tema'); m = v === 'light' ? 'claro' : v === 'dark' || v === 'oscuro-marcado' ? 'oscuro' : 'auto'; } // de los temas viejos
+  return m; };
+const oscuroAhora = () => { const m = modoActual(); return m === 'oscuro' || (m === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); };
+// Colores de la barra del celular según el tema y el modo
+const TEMACOL = {rambla:['#B8600F', '#B8600F'], billete:['#5E3A93', '#B7791F']}; // acento y color de viajes de cada tema, para la muestra
+const BARRA = {rambla:{claro:'#EDF2F7', oscuro:'#0E1B2A'}, billete:{claro:'#E6EEE8', oscuro:'#0E1C19'}};
+function aplicarTema(){
+  const el = document.documentElement, t = temaActual(), m = oscuroAhora() ? 'oscuro' : 'claro';
+  el.dataset.theme = t; el.dataset.modo = m;
+  const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = BARRA[t][m];
   if (t === 'billete' && !document.getElementById('f-billete')){ const l = document.createElement('link'); l.id = 'f-billete'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600&display=swap'; document.head.appendChild(l); }
 }
-aplicarTema(temaActual());
+aplicarTema();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (modoActual() === 'auto') aplicarTema(); });
 async function boot(){
   S.mes = hoyMes();
   { const mh = location.hash.match(/unirse=([\w-]+)/); if (mh){ lsSet(LS_UNIRSE, mh[1]); try { history.replaceState(null, '', location.pathname + '#inicio'); } catch(e){ location.hash = '#inicio'; } } }
@@ -3088,16 +3132,17 @@ function vAjustes(){
   return `
   <div class="top"><h1 style="font-size:22px">Ajustes</h1><button class="btn" data-act="ayuda">Cómo funciona</button></div>
   <section class="panel"><h2>Apariencia</h2>
-    <div class="chips fila">${TEMAS.map(([k, n]) => `<button class="chip" data-act="tema" data-v="${k}" aria-pressed="${temaActual() === k}">${n}</button>`).join('')}</div>
-    <div class="field" style="margin-top:12px"><span class="label">Color de acento</span><div class="acentos">${ACENTOS.map(([k, n, c]) => `<button type="button" class="acento" data-act="acento" data-v="${k}" aria-pressed="${acentoActual() === k}" aria-label="${n}" title="${n}" style="background:${c}"></button>`).join('')}</div></div>
-    <div class="field" style="margin-top:12px"><span class="label">Color de viajes y salidas</span><div class="acentos">${ACENTOS2.map(([k, n, c]) => `<button type="button" class="acento" data-act="acento2" data-v="${k}" aria-pressed="${acento2Actual() === k}" aria-label="${n}" title="${n}" style="background:${c}"></button>`).join('')}</div></div>
+    <div class="field" style="margin:0"><span class="label">Tema</span><div class="chips fila">${TEMAS.map(([k, n]) => `<button class="chip" data-act="tema" data-v="${k}" aria-pressed="${temaActual() === k}">${n}</button>`).join('')}</div></div>
+    <div class="field" style="margin-top:12px"><span class="label">Claro u oscuro</span><div class="chips fila">${MODOSCOLOR.map(([k, n]) => `<button class="chip" data-act="modocolor" data-v="${k}" aria-pressed="${modoActual() === k}">${n}</button>`).join('')}</div>${modoActual() === 'auto' ? '<p class="note" style="margin:6px 0 0">Automático sigue al celular: claro u oscuro según cómo lo tengas.</p>' : ''}</div>
+    <div class="field" style="margin-top:12px"><span class="label">Color de acento <small style="font-weight:400">(el primero es el del tema)</small></span><div class="acentos">${ACENTOS.map(([k, n, c]) => `<button type="button" class="acento${k === 'tema' ? ' deltema' : ''}" data-act="acento" data-v="${k}" aria-pressed="${acentoActual() === k}" aria-label="${n}" title="${n}" style="background:${c || TEMACOL[temaActual()][0]}"></button>`).join('')}</div></div>
+    <div class="field" style="margin-top:12px"><span class="label">Color de viajes y salidas</span><div class="acentos">${ACENTOS2.map(([k, n, c]) => `<button type="button" class="acento${k === 'tema' ? ' deltema' : ''}" data-act="acento2" data-v="${k}" aria-pressed="${acento2Actual() === k}" aria-label="${n}" title="${n}" style="background:${c || TEMACOL[temaActual()][1]}"></button>`).join('')}</div></div>
     <div class="temamuestra" aria-label="Muestra">
       <span class="label">Así se ven los controles</span>
       <div class="chips"><span class="chip" aria-pressed="true">Súper</span><span class="chip" aria-pressed="false">Salud</span><span class="chip" aria-pressed="false">Extras</span></div>
       <div class="seg"><button type="button" tabindex="-1" aria-pressed="true">Hecho</button><button type="button" tabindex="-1" aria-pressed="false">Pendiente</button></div>
       <label class="check"><input type="checkbox" checked tabindex="-1" onclick="return false"> Una opción tildada</label>
     </div>
-    <p class="note" style="margin:8px 0 0">Automático sigue el modo claro u oscuro del teléfono. Oscuro marcado es el oscuro con lo seleccionado y los bordes un poco más notorios. Se guarda en este dispositivo.</p></section>
+    <p class="note" style="margin:8px 0 0">Cada tema tiene su versión clara y oscura. Los colores los elegís vos o quedan los del tema. Se guarda en este dispositivo.</p></section>
   <section class="panel"><h2>Monedas <span><button class="btn" data-act="monnew">Agregar</button></span></h2>
     <div class="list">${c.monedas.map((m, i) => `<div class="row click" data-act="monedit" data-id="${m.id}"><div class="t">${esc(m.nombre)} <span class="tag">${esc(m.simbolo)}</span>${i === 0 ? '<span class="tag aho">Principal</span>' : ''}</div><div class="m">${i === 0 ? 'todo se suma en esta moneda' : `${txtCotiz(m)}${m.ref && m.ref !== monP().id ? ` · = ${esc(monP().simbolo)} ${nf(+m.tasa || 0, 4)}` : ''} · tocá para actualizar`}</div><div class="a num"></div></div>`).join('')}</div>
     <p class="note" style="margin:8px 0 0">La primera es la principal: todos los totales se muestran en ella. Actualizá las cotizaciones cuando quieras; cada movimiento guarda la del día en que lo cargaste.</p></section>
@@ -4569,9 +4614,10 @@ document.addEventListener('click', async ev => {
       if (con.length > 1){ const pp = con.find(k => esPpal(k)) || con[0]; F.moneda = pp; F.montoTxt = F.montoAuto = dec(red(pp, F.saldoMon[pp]));
         F.otrasMon = {}; for (const k of con.filter(k => k !== pp)) F.otrasMon[k] = {txt: dec(red(k, F.saldoMon[k])), enPesos:false, tasaTxt: dec(tasaDe(k))}; abrirHoja(true); } }
     return; }
-  if (a === 'acento'){ lsSet('misgastos.acento', t.dataset.v); aplicarAcento(t.dataset.v); render(); return; }
-  if (a === 'acento2'){ lsSet('misgastos.acento2', t.dataset.v); aplicarAcento2(t.dataset.v); render(); return; }
-  if (a === 'tema'){ lsSet('misgastos.tema', t.dataset.v); aplicarTema(t.dataset.v); render(); return; }
+  if (a === 'acento'){ lsSet('misgastos.acentoT', t.dataset.v); aplicarAcento(t.dataset.v); render(); return; }
+  if (a === 'acento2'){ lsSet('misgastos.acento2T', t.dataset.v); aplicarAcento2(t.dataset.v); render(); return; }
+  if (a === 'tema'){ lsSet('misgastos.modoColor', modoActual()); lsSet('misgastos.tema', t.dataset.v); aplicarTema(); render(); return; }
+  if (a === 'modocolor'){ lsSet('misgastos.modoColor', t.dataset.v); aplicarTema(); render(); return; }
   if (a === 'mes-hoy'){ S.mes = hoyMes(); render(); window.scrollTo(0, 0); return; }
   if (a === 'mes'){ const n = addMes(S.mes, +t.dataset.d); if (n < primerMesNav()){ toast('No hay datos antes de ' + nombreMes(primerMesNav()).toLowerCase()); return; } S.mes = n; render(); return; }
   if (a === 'filtro'){ tocarFiltro(t.dataset.f); render(); return; }
