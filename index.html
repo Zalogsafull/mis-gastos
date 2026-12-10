@@ -616,7 +616,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 119; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 120; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1350,7 +1350,7 @@ function serie(){
     const inv = Object.values(invCat).reduce((a, v) => a + v, 0);
     const ext = itemsDelMes(mk).reduce((a, x) => a + (x.m.tipo === 'ingreso' && x.m.estado === 'pagado' && !x.m.compensado && !x.m.sinPlata && !pagoOtro(x.m) && !esIngHab(x.m, mk) ? x.uyu : 0), 0); // ingresos extra: los que no son habituales
     const PD = mk >= inicio() ? pendCats(mk, tplR) : {todo:{}, rec:{}, ing:0};
-    out.push({mk, pTodo:PD.todo, pRec:PD.rec, ingP:PD.ing, cats:{...r.cats}, todo:G.todo, rec:G.rec, tar:G.tar, tarSin, pagos:r.pagos, salida:r.salida - (r.invAho || 0), ahorro:r.ahorro, ing:r.ing, ext, inv, invCat, invMc: inv / (tasaEnMes(mc, mk) || 1), tmc: tasaEnMes(mc, mk) || 1, capMc});
+    out.push({mk, pTodo:PD.todo, pRec:PD.rec, ingP:PD.ing, ahoP: mk >= inicio() ? r.ahoP || 0 : 0, cats:{...r.cats}, todo:G.todo, rec:G.rec, tar:G.tar, tarSin, pagos:r.pagos, salida:r.salida - (r.invAho || 0), ahorro:r.ahorro, ing:r.ing, ext, inv, invCat, invMc: inv / (tasaEnMes(mc, mk) || 1), tmc: tasaEnMes(mc, mk) || 1, capMc});
     mk = addMes(mk, 1);
   }
   return out;
@@ -2661,8 +2661,8 @@ function vInicio(){
         const sd = saldos(mk === hoyMes() ? hoy() : `${mk}-31`).por;
         const filas = cuentasDia().map(c => { const o = sd[c.id] || {}; const ks = [...new Set((c.monedas || []).concat(Object.keys(o).filter(k => Math.abs(o[k]) >= 0.5)))]; return {c, ms: ks.map(k => [k, o[k] || 0])}; }).filter(x => x.ms.length); // todas las monedas de cada cuenta, aunque estén en 0
         return filas.length || hayCambio ? `<div class="monedas">${filas.map(({c, ms}) => `<span>${esc(c.nombre)} ${ms.map(([k, v]) => `<b>${fmtEn(v, k)}</b>`).join(' · ')}</span>`).join('')}${hayCambio ? '<button class="btn inv" data-act="cambio">Cambiar moneda</button>' : ''}</div>` : ''; })() : ''}</div>
-    <div class="flow" aria-hidden="true">${r.ingP >= 1 ? `<i class="ingp" style="width:${w(r.ingP)}%"></i>` : ''}<i style="width:${w(r.salida)}%;background:var(--flow-sal,var(--c-extras))"></i>${r.salP >= 1 ? `<i class="pd" style="width:${w(r.salP)}%;background:var(--flow-sal,var(--c-extras))"></i>` : ''}<i style="width:${w(Math.max(0, r.ahorro))}%;background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahoP >= 1 ? `<i class="pd" style="width:${w(r.ahoP)}%;background:var(--flow-aho,var(--c-ahorro))"></i>` : ''}</div>
-    <div class="sub num"><button type="button" class="lnk" data-act="ir" data-filtro="ingreso">Ingresos ${fmt(r.ing + r.ingP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="salidas"><i class="pto" style="background:var(--flow-sal,var(--c-extras))"></i>Salidas ${fmt(r.salida + r.salP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="mover"><i class="pto" style="background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahorro + r.ahoP <= -1 ? `Sacado del ahorro ${fmt(-(r.ahorro + r.ahoP))}` : `Ahorro ${fmt(r.ahorro + r.ahoP)}`}</button>${r.saldoFin >= 1 ? `<span class="libre"><i class="pto pto-libre"></i>Libre ${fmt(r.saldoFin)}</span>` : ''}${r.ingP + r.salP + Math.max(0, r.ahoP) >= 1 ? `<span class="libre"><i class="pto pto-pend"></i>Rayado: pendiente</span>` : ''}${Math.abs(r.ext + r.extP) >= 1 ? `<button type="button" class="lnk" data-act="ir" data-filtro="mover">${r.ext + r.extP > 0 ? 'Depósitos' : 'Retiros'} ${fmt(Math.abs(r.ext + r.extP))}</button>` : ''}</div>
+    <div class="flow" aria-hidden="true"><i style="width:${w(r.salida+r.salP)}%;background:var(--flow-sal,var(--c-extras))"></i><i style="width:${w(Math.max(0, r.ahorro+r.ahoP))}%;background:var(--flow-aho,var(--c-ahorro))"></i></div>
+    <div class="sub num"><button type="button" class="lnk" data-act="ir" data-filtro="ingreso">Ingresos ${fmt(r.ing + r.ingP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="salidas"><i class="pto" style="background:var(--flow-sal,var(--c-extras))"></i>Salidas ${fmt(r.salida + r.salP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="mover"><i class="pto" style="background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahorro + r.ahoP <= -1 ? `Sacado del ahorro ${fmt(-(r.ahorro + r.ahoP))}` : `Ahorro ${fmt(r.ahorro + r.ahoP)}`}</button>${r.saldoFin >= 1 ? `<span class="libre"><i class="pto pto-libre"></i>Libre ${fmt(r.saldoFin)}</span>` : ''}${Math.abs(r.ext + r.extP) >= 1 ? `<button type="button" class="lnk" data-act="ir" data-filtro="mover">${r.ext + r.extP > 0 ? 'Depósitos' : 'Retiros'} ${fmt(Math.abs(r.ext + r.extP))}</button>` : ''}</div>
   </section>
   ${mk === hoyMes() ? bandejaRevisar() : ''}
   ${tarjetaViajes()}
@@ -2874,7 +2874,7 @@ const etiquetaMes = mk => corto(mk) + (mk === hoyMes() ? '*' : '');
 function aPesosHoy(all){
   if (S.vistaAn !== 'real' || !hayUI()) return all;
   const u = uiMes(hoyMes()), k = (o, f) => Object.fromEntries(Object.entries(o).map(([a, v]) => [a, v * f]));
-  return all.map(x => { const f = u / (uiMes(x.mk) || u); return {...x, todo:k(x.todo, f), rec:k(x.rec, f), tar:k(x.tar, f), cats:k(x.cats, f), tarSin:x.tarSin * f, pagos:x.pagos * f, salida:x.salida * f, ahorro:x.ahorro * f, ing:x.ing * f, ext:x.ext * f, ingP:x.ingP * f, pTodo:k(x.pTodo, f), pRec:k(x.pRec, f)}; });
+  return all.map(x => { const f = u / (uiMes(x.mk) || u); return {...x, todo:k(x.todo, f), rec:k(x.rec, f), tar:k(x.tar, f), cats:k(x.cats, f), tarSin:x.tarSin * f, pagos:x.pagos * f, salida:x.salida * f, ahorro:x.ahorro * f, ing:x.ing * f, ext:x.ext * f, ingP:x.ingP * f, ahoP:x.ahoP * f, pTodo:k(x.pTodo, f), pRec:k(x.pRec, f)}; });
 }
 // Series de las gráficas de gastos (k: 'todo' salidas, 'rec' recurrentes, 'tar' tarjeta). En salidas: las 6 más grandes y el resto junto en "Otras".
 // Tocando una referencia (o una fila de abajo) la gráfica muestra solo esa serie, para compararla mes a mes; S.anSolo guarda la elegida en cada gráfica.
@@ -2952,9 +2952,9 @@ function vAnalisis(){
     ${filasTar.length ? resumenBarras(filasTar) : '<p class="empty">Aparece cuando pagues compras con tarjeta.</p>'}
     <p class="note">Cada compra cuenta el mes en que pagás el resumen, en cuotas si corresponde.</p></section>
   <div class="cols">
-    <section class="panel"><h2>Ahorro mensual <span>${sim}</span></h2><div class="chartbox"><canvas id="ch2" aria-label="Ahorro por mes"></canvas></div></section>
+    <section class="panel"><h2>Ahorro mensual <span>${sim}</span></h2><div class="chartbox"><canvas id="ch2" aria-label="Ahorro por mes"></canvas></div>${selAnalisis(crudo).some(x => (x.ahoP || 0) >= 1) ? '<div class="legend"><span><i class="i-pend"></i>Pendiente, sin marcar</span></div>' : ''}</section>
     <section class="panel"><h2>Capital <span>${esc(monLbl(mc))}</span></h2><div class="chartbox"><canvas id="ch3" aria-label="Capital por mes"></canvas></div>
-      <p class="note">Suma de tus cuentas de ahorro al cierre de cada mes.</p></section>
+      ${selAnalisis(crudo).some(x => Math.abs(x.ahoP || 0) >= 1) ? '<div class="legend"><span><i style="background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 7px);height:3px"></i>Capital con lo pendiente</span></div>' : ''}      <p class="note">Suma de tus cuentas de ahorro al cierre de cada mes.</p></section>
   </div>
   ${crudo.some(x => x.inv >= 1) ? (() => { const cs = [...new Set(crudo.flatMap(x => Object.keys(x.invCat || {})))], tot = crudo.reduce((a, x) => a + x.inv / x.tmc, 0);
     return `<section class="panel"><h2>Inversiones <span>${esc(monLbl(mc))} · total acumulado</span></h2><div class="chartbox" style="height:220px"><canvas id="ch6" aria-label="Total invertido por categoría"></canvas></div>
@@ -3005,7 +3005,7 @@ function dibujarGraficas(){
     g.beginPath(); g.moveTo(-2, 10); g.lineTo(10, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(6, 10); g.lineTo(10, 6); g.stroke(); return g.createPattern(c, 'repeat'); })();
   const pendDe = (x, k, G) => { const o = x[k] || {}; return G.solo ? (o[G.solo.id] || 0) : Object.values(o).reduce((a, v) => a + v, 0); };
   const barraPend = (k, G, conPct) => sel.some(x => pendDe(x, k, G) >= 1) ? [{type:'bar', label:'Pendiente (sin marcar)', data:sel.map(x => { const v = pendDe(x, k, G); return v >= 1 ? (conPct ? P_(v, x) : v) : null; }), backgroundColor:rayas, borderColor:css('--muted'), borderWidth:{top:1, left:0, right:0, bottom:0}, borderDash:[3, 3], stack:'s', borderRadius:2}] : [];
-  const lineaIngP = () => sel.some(x => (x.ingP || 0) >= 1) ? [{type:'line', label:'Ingresos con lo pendiente', data:sel.map((x, i) => !((x.ingP || 0) >= 1 || ((sel[i + 1] || {}).ingP || 0) >= 1) ? null : pct ? (ingHab(x) > 0 ? (ingHab(x) + (x.ingP || 0)) / ingHab(x) * 100 : null) : ingHab(x) + (x.ingP || 0)), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, pointRadius: c => (sel[c.dataIndex] && sel[c.dataIndex].ingP >= 1) ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'ip', order:20}] : [];
+  const lineaIngP = () => sel.some(x => (x.ingP || 0) >= 1) ? [{type:'line', label:'Ingresos con lo pendiente', data:sel.map((x, i) => !((x.ingP || 0) >= 1 || ((sel[i + 1] || {}).ingP || 0) >= 1) ? null : pct ? (ingHab(x) > 0 ? (x.ing + (x.ingP || 0)) / ingHab(x) * 100 : null) : x.ing + (x.ingP || 0)), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, pointRadius: c => (sel[c.dataIndex] && sel[c.dataIndex].ingP >= 1) ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'ip', order:20}] : [];
   const serieBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => P_(g.v(x), x)), backgroundColor:g.colR(), stack:'s', borderRadius:2})).concat(barraPend('pTodo', G, true)).concat(G.solo ? [] : [lineaIng()].concat(hayExt ? [lineaTot()] : []).concat(lineaIngP())); // sola: sin la línea, la escala se ajusta a esa serie
   const c1 = $('#ch1'), c2 = $('#ch2'), c3 = $('#ch3'), c4 = $('#ch4'), c5 = $('#ch5');
   if (c1) charts.push(new Chart(c1, {data:{labels, datasets: serieBarras(gruposChart(sel, 'todo', 'ch1'))}, options: optsIng()}));
@@ -3013,8 +3013,12 @@ function dibujarGraficas(){
   const soloBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => g.v(x)), backgroundColor:g.colR(), stack:'s', borderRadius:2}));
   if (c4){ const G4 = gruposChart(sel, 'rec', 'ch4'); charts.push(new Chart(c4, {data:{labels, datasets: soloBarras(G4).concat(barraPend('pRec', G4, false))}, options: base(false, true)})); }
   if (c5) charts.push(new Chart(c5, {data:{labels, datasets: soloBarras(gruposChart(sel, 'tar', 'ch5'))}, options: base(false, true)}));
-  if (c2) charts.push(new Chart(c2, {type:'bar', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Ahorro', data:selCap.map(x => Math.max(0, x.ahorro)), backgroundColor:css('--c-ahorro'), borderRadius:3}]}, options: base(false, false)}));
-  if (c3) charts.push(new Chart(c3, {type:'line', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Capital', data:selCap.map(x=>x.capMc), borderColor:css('--accent'), backgroundColor:css('--accent-soft'), fill:true, borderWidth:2, pointRadius: selCap.length < 3 ? 3 : 0, pointHoverRadius:4, tension:.25}]}, options: base(true, false)}));
+  // Ahorro: lo pendiente de pasar al ahorro, rayado arriba de la barra. Capital: línea punteada gris hasta donde llegaría con lo pendiente.
+  const ahoPend = selCap.some(x => (x.ahoP || 0) >= 1), opAho = base(false, true); opAho.plugins.tooltip.filter = c => c.parsed.y != null;
+  if (c2) charts.push(new Chart(c2, {type:'bar', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Ahorro', data:selCap.map(x => Math.max(0, x.ahorro)), backgroundColor:css('--c-ahorro'), borderRadius:3, stack:'s'}].concat(ahoPend ? [{label:'Pendiente (sin marcar)', data:selCap.map(x => (x.ahoP || 0) >= 1 ? x.ahoP : null), backgroundColor:rayas, borderColor:css('--muted'), borderWidth:{top:1, left:0, right:0, bottom:0}, stack:'s', borderRadius:3}] : [])}, options: opAho}));
+  const capP = (x, i) => { const ap = x => Math.abs(x.ahoP || 0) >= 1; return ap(x) ? x.capMc + x.ahoP / (x.tmc || 1) : ap(selCap[i + 1] || {}) ? x.capMc : null; };
+  const capPend = selCap.some(x => Math.abs(x.ahoP || 0) >= 1), opCap = base(true, false); opCap.plugins.tooltip.filter = c => c.parsed.y != null && !(c.dataset.stack === 'cp' && !(Math.abs((selCap[c.dataIndex] || {}).ahoP || 0) >= 1));
+  if (c3) charts.push(new Chart(c3, {type:'line', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Capital', data:selCap.map(x=>x.capMc), borderColor:css('--accent'), backgroundColor:css('--accent-soft'), fill:true, borderWidth:2, pointRadius: selCap.length < 3 ? 3 : 0, pointHoverRadius:4, tension:.25}].concat(capPend ? [{label:'Capital con lo pendiente', data:selCap.map(capP), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, fill:false, pointRadius: c => Math.abs((selCap[c.dataIndex] || {}).ahoP || 0) >= 1 ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'cp', order:20}] : [])}, options: opCap}));
   // Inversiones: una línea por categoría con el total acumulado (sube cuando invertís y queda plana el resto)
   const c6 = $('#ch6');
   if (c6){ const cs = [...new Set(crudo.flatMap(x => Object.keys(x.invCat || {})))];
