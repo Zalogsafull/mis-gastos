@@ -22,7 +22,7 @@
   --f-body:"IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --r:14px;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+@media (prefers-color-scheme: dark){:root:not([data-theme]){
   --bg:#0d131a; --surface:#151e28; --raise:#1b2632; --ink:#e4ecf3; --muted:#91a2b4; --line:#263342;
   --accent:#64a9ec; --accent-ink:#0d131a; --accent-soft:#17304a;
   --pend:#e3a54b; --pend-soft:#3a2b12; --good:#5ec48d; --good-soft:#143124; --bad:#ec7a65; --bad-soft:#3d1c16;
@@ -59,23 +59,23 @@
 .plegable:not(.abierta){padding-block:12px}
 /* Color de acento elegido en Ajustes (el azul es el de fábrica) */
 :root[data-acento="verde"]{--accent:#1f7a4a;--accent-soft:color-mix(in srgb,#1f7a4a 13%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento="verde"]{--accent:#5ec48d;--accent-soft:color-mix(in srgb,#5ec48d 22%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento="verde"]{--accent:#5ec48d;--accent-soft:color-mix(in srgb,#5ec48d 22%,#0d131a)}}
 :root[data-theme="dark"][data-acento="verde"]{--accent:#5ec48d;--accent-soft:color-mix(in srgb,#5ec48d 22%,#0d131a)}
 :root[data-theme="oscuro-marcado"][data-acento="verde"]{--accent:#6fd59c;--accent-soft:color-mix(in srgb,#6fd59c 24%,#0b1117)}
 :root[data-acento="violeta"]{--accent:#6a4bc4;--accent-soft:color-mix(in srgb,#6a4bc4 13%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento="violeta"]{--accent:#a993f0;--accent-soft:color-mix(in srgb,#a993f0 22%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento="violeta"]{--accent:#a993f0;--accent-soft:color-mix(in srgb,#a993f0 22%,#0d131a)}}
 :root[data-theme="dark"][data-acento="violeta"]{--accent:#a993f0;--accent-soft:color-mix(in srgb,#a993f0 22%,#0d131a)}
 :root[data-theme="oscuro-marcado"][data-acento="violeta"]{--accent:#b7a3f5;--accent-soft:color-mix(in srgb,#b7a3f5 24%,#0b1117)}
 :root[data-acento="naranja"]{--accent:#b45309;--accent-soft:color-mix(in srgb,#b45309 13%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento="naranja"]{--accent:#f0a24a;--accent-soft:color-mix(in srgb,#f0a24a 22%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento="naranja"]{--accent:#f0a24a;--accent-soft:color-mix(in srgb,#f0a24a 22%,#0d131a)}}
 :root[data-theme="dark"][data-acento="naranja"]{--accent:#f0a24a;--accent-soft:color-mix(in srgb,#f0a24a 22%,#0d131a)}
 :root[data-theme="oscuro-marcado"][data-acento="naranja"]{--accent:#f6b35f;--accent-soft:color-mix(in srgb,#f6b35f 24%,#0b1117)}
 :root[data-acento="rosa"]{--accent:#b8336a;--accent-soft:color-mix(in srgb,#b8336a 13%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento="rosa"]{--accent:#ee86b0;--accent-soft:color-mix(in srgb,#ee86b0 22%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento="rosa"]{--accent:#ee86b0;--accent-soft:color-mix(in srgb,#ee86b0 22%,#0d131a)}}
 :root[data-theme="dark"][data-acento="rosa"]{--accent:#ee86b0;--accent-soft:color-mix(in srgb,#ee86b0 22%,#0d131a)}
 :root[data-theme="oscuro-marcado"][data-acento="rosa"]{--accent:#f496bd;--accent-soft:color-mix(in srgb,#f496bd 24%,#0b1117)}
 :root[data-acento="turquesa"]{--accent:#0f7c83;--accent-soft:color-mix(in srgb,#0f7c83 13%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento="turquesa"]{--accent:#4cc9cf;--accent-soft:color-mix(in srgb,#4cc9cf 22%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento="turquesa"]{--accent:#4cc9cf;--accent-soft:color-mix(in srgb,#4cc9cf 22%,#0d131a)}}
 :root[data-theme="dark"][data-acento="turquesa"]{--accent:#4cc9cf;--accent-soft:color-mix(in srgb,#4cc9cf 22%,#0d131a)}
 :root[data-theme="oscuro-marcado"][data-acento="turquesa"]{--accent:#62d6dc;--accent-soft:color-mix(in srgb,#62d6dc 24%,#0b1117)}
 .acentos{display:flex;gap:10px;flex-wrap:wrap}
@@ -125,9 +125,10 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
 .panel h2{font-size:15px;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .panel h2 span{font-family:var(--f-body);font-weight:400;font-size:13px;color:var(--muted)}
-.label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500}
+.label{font-size:13px;color:var(--muted);font-weight:500}
 .hero{background:var(--ink);color:var(--bg);border:0;display:grid;gap:12px}
 .hero .label{color:inherit;opacity:.7}
+.hero .arrnota{color:inherit;opacity:.75}
 .hero .big{font-family:var(--f-display);font-size:clamp(34px,9vw,48px);font-weight:700;line-height:1.05}
 .hero .sub{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;opacity:.85}
 .flow{height:10px;border-radius:6px;background:color-mix(in srgb,var(--bg) 25%,transparent);overflow:hidden;display:flex}
@@ -202,7 +203,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .amount button{border:1px solid var(--line);background:var(--raise);border-radius:8px;padding:4px 8px;font-weight:600;font-size:14px;flex:none}
 .amount input{border:0;background:transparent;font-family:var(--f-display);font-size:40px;font-weight:600;width:100%;min-width:0;outline:none;font-variant-numeric:tabular-nums}
 .field{display:grid;gap:6px}
-.field>label,.field>.label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500}
+.field>label,.field>.label{font-size:13px;color:var(--muted);font-weight:500}
 .inp{border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stepper{display:flex;align-items:center;gap:8px}
@@ -214,7 +215,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .filters .inp{max-width:260px}
 .tablewrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:500;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:500;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td.r,th.r{text-align:right}
 tbody tr{cursor:pointer}
@@ -257,7 +258,7 @@ details.mini[open] summary::before{transform:rotate(90deg)}
 .tarj>div:first-child{display:grid;gap:2px}
 .tarj .v{font-family:var(--f-display);font-size:24px;font-weight:600}
 .filtros{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center}
-.filtros .note{font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.filtros .note{font-size:13px}
 .ritmo{display:grid;gap:8px}
 .ritmo h2{margin-bottom:2px}
 .rbar{position:relative;height:14px;border-radius:7px;background:var(--raise);overflow:visible}
@@ -292,8 +293,9 @@ tbody tr.ro{cursor:default}
 .tile .label{display:flex;align-items:center}
 .ir{margin-left:auto;color:var(--muted);font-size:16px;line-height:1}
 .lnk{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
-.hoy{display:grid;gap:4px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--bg) 25%,transparent)}
-.hoy .hv{font-family:var(--f-display);font-size:24px;font-weight:600}
+.hoy{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--bg) 25%,transparent);font-size:13px}
+.hoy .hv{font-family:var(--f-display);font-size:16px;font-weight:600}
+.hoy .monedas{flex-basis:100%;font-size:13px;gap:4px 14px;opacity:.85}
 .hoy .label{opacity:.7}
 .monedas{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:14px}
 .monedas b{font-weight:600}
@@ -334,22 +336,22 @@ tbody tr.ro:hover td{background:transparent}
 }
 .ini{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 :root[data-acento2="naranja"]{--viaje:#c2410c;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#c2410c 14%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento2="naranja"]{--viaje:#fb923c;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#fb923c 20%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento2="naranja"]{--viaje:#fb923c;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#fb923c 20%,#0d131a)}}
 :root[data-theme="dark"][data-acento2="naranja"],:root[data-theme="oscuro-marcado"][data-acento2="naranja"]{--viaje:#fb923c;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#fb923c 20%,#0d131a)}
 :root[data-acento2="verde"]{--viaje:#1f7a4a;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#1f7a4a 14%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento2="verde"]{--viaje:#5ec48d;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#5ec48d 20%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento2="verde"]{--viaje:#5ec48d;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#5ec48d 20%,#0d131a)}}
 :root[data-theme="dark"][data-acento2="verde"],:root[data-theme="oscuro-marcado"][data-acento2="verde"]{--viaje:#5ec48d;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#5ec48d 20%,#0d131a)}
 :root[data-acento2="violeta"]{--viaje:#6a4bc4;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#6a4bc4 14%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento2="violeta"]{--viaje:#a78bfa;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#a78bfa 20%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento2="violeta"]{--viaje:#a78bfa;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#a78bfa 20%,#0d131a)}}
 :root[data-theme="dark"][data-acento2="violeta"],:root[data-theme="oscuro-marcado"][data-acento2="violeta"]{--viaje:#a78bfa;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#a78bfa 20%,#0d131a)}
 :root[data-acento2="rosa"]{--viaje:#b8336a;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#b8336a 14%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento2="rosa"]{--viaje:#f472b6;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#f472b6 20%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento2="rosa"]{--viaje:#f472b6;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#f472b6 20%,#0d131a)}}
 :root[data-theme="dark"][data-acento2="rosa"],:root[data-theme="oscuro-marcado"][data-acento2="rosa"]{--viaje:#f472b6;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#f472b6 20%,#0d131a)}
 :root[data-acento2="turquesa"]{--viaje:#0f7c83;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#0f7c83 14%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento2="turquesa"]{--viaje:#2dd4bf;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#2dd4bf 20%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento2="turquesa"]{--viaje:#2dd4bf;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#2dd4bf 20%,#0d131a)}}
 :root[data-theme="dark"][data-acento2="turquesa"],:root[data-theme="oscuro-marcado"][data-acento2="turquesa"]{--viaje:#2dd4bf;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#2dd4bf 20%,#0d131a)}
 :root[data-acento2="azul"]{--viaje:#1d68b0;--viaje-ink:#ffffff;--viaje-soft:color-mix(in srgb,#1d68b0 14%,#ffffff)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"])[data-acento2="azul"]{--viaje:#64a9ec;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#64a9ec 20%,#0d131a)}}
+@media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento2="azul"]{--viaje:#64a9ec;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#64a9ec 20%,#0d131a)}}
 :root[data-theme="dark"][data-acento2="azul"],:root[data-theme="oscuro-marcado"][data-acento2="azul"]{--viaje:#64a9ec;--viaje-ink:#111111;--viaje-soft:color-mix(in srgb,#64a9ec 20%,#0d131a)}
 .panel.trip{background:color-mix(in srgb,var(--ink) 5%,var(--surface));border-color:color-mix(in srgb,var(--viaje) 45%,var(--line))}
 .wbar{background:color-mix(in srgb,var(--ink) 13%,var(--surface))}
@@ -379,11 +381,41 @@ a.btn{text-decoration:none;display:inline-block}
 /* Recuadro principal en los temas oscuros: gris oscuro con letras claras (dentro del recuadro, --bg es el color del texto) */
 /* Tema claro, a la inversa: gris un paso más oscuro que la página, con letras oscuras */
 .hero{--bg:#14202c;--hero-ok:#5b8a6f;--hero-mal:#a8695d;background:#c9cfd6}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .hero{--bg:#eef3f7;background:#2c3846}}
+@media (prefers-color-scheme: dark){:root:not([data-theme]) .hero{--bg:#eef3f7;background:#2c3846}}
 :root[data-theme="dark"] .hero,:root[data-theme="oscuro-marcado"] .hero{--bg:#eef3f7;background:#2c3846}
 /* Tarjeta del viaje en gris suave (el color del viaje queda en el borde, la barra y los botones) */
 .panel.trip{background:color-mix(in srgb,var(--ink) 5%,var(--surface));border-color:color-mix(in srgb,var(--viaje) 45%,var(--line))}
 .wbar{background:color-mix(in srgb,var(--ink) 13%,var(--surface))}
+/* Lista "En qué se fue": cada categoría con su barra, de mayor a menor */
+.cats{display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px}
+@media (min-width: 900px){.cats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.catrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;width:100%;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.catrow:hover .cn{color:var(--accent)}
+.catrow .cn{font-weight:500;font-size:15px}
+.catrow .cv{font-family:var(--f-display);font-weight:600;font-size:15px}
+.catrow .cs{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.catrow .cb{grid-column:1/-1;display:block;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 9%,transparent);margin-top:2px}
+.catrow .cb b{display:block;height:100%;border-radius:3px}
+/* Tema Billete: verde agua de los billetes, violeta y dorado */
+:root[data-theme="billete"]{
+  --bg:#E6EEE8; --surface:#F6F9F6; --raise:#EDF3EF; --ink:#15302B; --muted:#4E655E; --line:#C7D6CD;
+  --accent:#5E3A93; --accent-ink:#ffffff; --accent-soft:#E7DFF2;
+  --pend:#8A5A12; --pend-soft:#F3E6CC; --good:#23704F; --good-soft:#D7EBDF; --bad:#A8402F; --bad-soft:#F4DCD6;
+  --c-fijos:#6c7f93; --c-super:#23907f; --c-extras:#5E3A93; --c-tarjeta:#8a5cc2; --c-otras:#a9b2bc; --c-inv:#2f7f95; --c-ali:#B7791F; --c-salud:#c2456b; --c-vest:#5b6fd6; --c-ahorro:#23704F; --c-ing:#15302B; --hero-ok:#7FC4A4; --hero-mal:#E39A86; --viaje:#B7791F; --viaje-ink:#ffffff; --viaje-soft:#F1E4CC;
+  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif; --f-body:"Public Sans", ui-sans-serif, system-ui, sans-serif;
+  color-scheme:light}
+:root[data-theme="billete"] .hero{--bg:#F1F6F2;--hero-ok:#7FC4A4;--hero-mal:#E39A86;--flow-sal:#D8B44A;--flow-aho:#7FC4A4;background:#15302B repeating-radial-gradient(circle at 110% -10%,rgba(255,255,255,.05) 0 2px,transparent 2px 9px)}
+:root[data-theme="billete"] .hero .big{font-weight:800;letter-spacing:-.03em}
+/* Tema Rambla: azul noche con naranja de atardecer y celeste */
+:root[data-theme="rambla"]{
+  --bg:#0E1B2A; --surface:#15273A; --raise:#1B3047; --ink:#EAF1F7; --muted:#9EB2C5; --line:#24394F;
+  --accent:#F2A65A; --accent-ink:#1A1208; --accent-soft:#3A2A17;
+  --pend:#F2B661; --pend-soft:#3A2A14; --good:#6FD3A4; --good-soft:#123326; --bad:#F08A72; --bad-soft:#3E1D17;
+  --c-fijos:#8fa2b6; --c-super:#43c2ad; --c-extras:#62C1E0; --c-tarjeta:#b48ee8; --c-otras:#66717d; --c-inv:#6cc3d8; --c-ali:#e3a54b; --c-salud:#ec7aa0; --c-vest:#98a6f5; --c-ahorro:#6FD3A4; --c-ing:#EAF1F7; --hero-ok:#6FD3A4; --hero-mal:#F08A72; --viaje:#F2A65A; --viaje-ink:#1A1208; --viaje-soft:#3A2A17;
+  --f-display:"Sora", ui-sans-serif, system-ui, sans-serif; --f-body:"Sora", ui-sans-serif, system-ui, sans-serif; --r:16px;
+  color-scheme:dark}
+:root[data-theme="rambla"] .hero{--bg:#EAF1F7;--flow-sal:#F2A65A;--flow-aho:#62C1E0;background:linear-gradient(160deg,#1C3550,#132637)}
+:root[data-theme="rambla"] .hero .big{letter-spacing:-.03em}
 </style>
 
 <div class="app">
@@ -534,7 +566,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 116; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 117; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2302,7 +2334,7 @@ function alternarSeccion(h){
 document.addEventListener('click', ev => { const h = ev.target.closest('.plegable > h2'); if (h && !ev.target.closest('button, a, input')) alternarSeccion(h); });
 document.addEventListener('keydown', ev => { const h = ev.target.closest && ev.target.closest('.plegable > h2'); if (h && (ev.key === 'Enter' || ev.key === ' ') && ev.target === h){ ev.preventDefault(); alternarSeccion(h); } });
 // ---------- Apariencia: se guarda en este dispositivo ----------
-const TEMAS = [['auto','Automático'], ['light','Claro'], ['dark','Oscuro'], ['oscuro-marcado','Oscuro marcado']];
+const TEMAS = [['auto','Automático'], ['light','Claro'], ['dark','Oscuro'], ['oscuro-marcado','Oscuro marcado'], ['billete','Billete'], ['rambla','Rambla']];
 const ACENTOS = [["azul", "Azul", "#1d68b0"], ["verde", "Verde", "#1f7a4a"], ["violeta", "Violeta", "#6a4bc4"], ["naranja", "Naranja", "#b45309"], ["rosa", "Rosa", "#b8336a"], ["turquesa", "Turquesa", "#0f7c83"]];
 const ACENTOS2 = [['amarillo', 'Amarillo', '#b0600c']].concat([["naranja", "Naranja", "#c2410c"], ["verde", "Verde", "#1f7a4a"], ["violeta", "Violeta", "#6a4bc4"], ["rosa", "Rosa", "#b8336a"], ["turquesa", "Turquesa", "#0f7c83"], ["azul", "Azul", "#1d68b0"]]);
 const acento2Actual = () => { const a = lsGet('misgastos.acento2'); return ACENTOS2.some(x => x[0] === a) ? a : 'amarillo'; };
@@ -2315,8 +2347,9 @@ const temaActual = () => { const t = lsGet('misgastos.tema'); return TEMAS.some(
 function aplicarTema(t){
   const el = document.documentElement;
   if (!t || t === 'auto') delete el.dataset.theme; else el.dataset.theme = t;
-  const oscuro = t === 'dark' || t === 'oscuro-marcado' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = t === 'oscuro-marcado' ? '#0b1117' : oscuro ? '#0d131a' : '#eef2f6';
+  const oscuro = t === 'dark' || t === 'oscuro-marcado' || t === 'rambla' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.content = t === 'oscuro-marcado' ? '#0b1117' : t === 'rambla' ? '#0E1B2A' : t === 'billete' ? '#E6EEE8' : oscuro ? '#0d131a' : '#eef2f6';
+  if (t === 'billete' && !document.getElementById('f-billete')){ const l = document.createElement('link'); l.id = 'f-billete'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600&display=swap'; document.head.appendChild(l); }
 }
 aplicarTema(temaActual());
 async function boot(){
@@ -2535,7 +2568,9 @@ function vInicio(){
   const recHecho = Object.values(G.rec).reduce((a, v) => a + v, 0);
   const recFalta = pend.filter(p => p.kind === 'plant' ? p.p.tipo === 'gasto' && !p.p.tarjeta : p.kind === 'mov' && p.m && !isCard(p.m) && esRec(p.m, tplR)).reduce((a, p) => a + p.uyu, 0);
   const notaCat = (v, t, o) => [t >= 1 ? `${Math.abs(v - t) < 1 ? 'todo' : fmt(t)} con tarjeta` : '', o && o.v >= 1 ? `${fmt(o.v)} lo pagó ${[...o.quien].join(' y ')}` : ''].filter(Boolean).join(' · ');
-  const catTiles = CATS().map((c, i) => ({c, v: (r.cats[c.id] || 0) + (conTj[c.id] || 0), t: conTj[c.id] || 0, o: G.otros[c.id], i})).sort((a,b) => b.v - a.v || a.i - b.i).map(({c, v, t, o}) => tile(c.nombre, v, colCat(c.id), notaCat(v, t, o), 'cat:'+c.id)).join(''); // de mayor a menor gasto
+  const catL = CATS().map((c, i) => ({c, v: (r.cats[c.id] || 0) + (conTj[c.id] || 0), t: conTj[c.id] || 0, o: G.otros[c.id], i})).filter(x => x.v >= 1).sort((a,b) => b.v - a.v || a.i - b.i); // de mayor a menor gasto; las que están en 0 no se muestran
+  const catMax = Math.max(1, ...catL.map(x => x.v));
+  const catTiles = catL.map(({c, v, t, o}) => { const nota = notaCat(v, t, o); return `<button type="button" class="catrow" data-act="ir" data-filtro="cat:${esc(c.id)}" aria-label="Ver movimientos de ${esc(c.nombre)}"><span class="cn">${esc(c.nombre)}</span><span class="cv num">${fmt(v)}</span>${nota ? `<span class="cs">${nota}</span>` : ''}<i class="cb" aria-hidden="true"><b style="width:${Math.max(1, v / catMax * 100).toFixed(1)}%;background:${colCat(c.id)}"></b></i></button>`; }).join('');
   return `
   <div class="top sticky">${monthNav()}</div>
   ${bienvenida()}
@@ -2550,8 +2585,8 @@ function vInicio(){
         const sd = saldos(mk === hoyMes() ? hoy() : `${mk}-31`).por;
         const filas = cuentasDia().map(c => { const o = sd[c.id] || {}; const ks = [...new Set((c.monedas || []).concat(Object.keys(o).filter(k => Math.abs(o[k]) >= 0.5)))]; return {c, ms: ks.map(k => [k, o[k] || 0])}; }).filter(x => x.ms.length); // todas las monedas de cada cuenta, aunque estén en 0
         return filas.length || hayCambio ? `<div class="monedas">${filas.map(({c, ms}) => `<span>${esc(c.nombre)} ${ms.map(([k, v]) => `<b>${fmtEn(v, k)}</b>`).join(' · ')}</span>`).join('')}${hayCambio ? '<button class="btn inv" data-act="cambio">Cambiar moneda</button>' : ''}</div>` : ''; })() : ''}</div>
-    <div class="flow" aria-hidden="true"><i style="width:${w(r.salida+r.salP)}%;background:var(--c-extras)"></i><i style="width:${w(Math.max(0, r.ahorro+r.ahoP))}%;background:var(--c-ahorro)"></i></div>
-    <div class="sub num"><button type="button" class="lnk" data-act="ir" data-filtro="ingreso">Ingresos ${fmt(r.ing + r.ingP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="salidas"><i class="pto" style="background:var(--c-extras)"></i>Salidas ${fmt(r.salida + r.salP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="mover"><i class="pto" style="background:var(--c-ahorro)"></i>${r.ahorro + r.ahoP <= -1 ? `Sacado del ahorro ${fmt(-(r.ahorro + r.ahoP))}` : `Ahorro ${fmt(r.ahorro + r.ahoP)}`}</button>${r.saldoFin >= 1 ? `<span class="libre"><i class="pto pto-libre"></i>Libre ${fmt(r.saldoFin)}</span>` : ''}${Math.abs(r.ext + r.extP) >= 1 ? `<button type="button" class="lnk" data-act="ir" data-filtro="mover">${r.ext + r.extP > 0 ? 'Depósitos' : 'Retiros'} ${fmt(Math.abs(r.ext + r.extP))}</button>` : ''}</div>
+    <div class="flow" aria-hidden="true"><i style="width:${w(r.salida+r.salP)}%;background:var(--flow-sal,var(--c-extras))"></i><i style="width:${w(Math.max(0, r.ahorro+r.ahoP))}%;background:var(--flow-aho,var(--c-ahorro))"></i></div>
+    <div class="sub num"><button type="button" class="lnk" data-act="ir" data-filtro="ingreso">Ingresos ${fmt(r.ing + r.ingP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="salidas"><i class="pto" style="background:var(--flow-sal,var(--c-extras))"></i>Salidas ${fmt(r.salida + r.salP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="mover"><i class="pto" style="background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahorro + r.ahoP <= -1 ? `Sacado del ahorro ${fmt(-(r.ahorro + r.ahoP))}` : `Ahorro ${fmt(r.ahorro + r.ahoP)}`}</button>${r.saldoFin >= 1 ? `<span class="libre"><i class="pto pto-libre"></i>Libre ${fmt(r.saldoFin)}</span>` : ''}${Math.abs(r.ext + r.extP) >= 1 ? `<button type="button" class="lnk" data-act="ir" data-filtro="mover">${r.ext + r.extP > 0 ? 'Depósitos' : 'Retiros'} ${fmt(Math.abs(r.ext + r.extP))}</button>` : ''}</div>
   </section>
   ${mk === hoyMes() ? bandejaRevisar() : ''}
   ${tarjetaViajes()}
@@ -2559,9 +2594,7 @@ function vInicio(){
     ${tile('Recurrentes', recHecho + recFalta, '--c-fijos', `${recFalta >= 1 ? `falta ${fmt(recFalta)}` : 'todo pagado'} · ya está en cada categoría`, 'rec')}
     ${listaTj.length ? tile('Pago tarjetas', r.pagos + pagoPend, '--c-tarjeta', `resumen de ${MESES[+addMes(mk,-1).slice(5)-1].toLowerCase()}${pagoPend ? ` · falta ${fmt(pagoPend)}` : ' · pagado'} · ya está en cada categoría`, 'pago') : ''}
   </div>
-  <div class="grid4">
-    ${catTiles}
-  </div>
+  ${catTiles ? `<section class="panel"><h2>En qué se fue</h2><div class="cats">${catTiles}</div></section>` : ''}
   ${listaTj.length ? `<section class="panel"><h2>Tarjetas <span>se pagan en ${mesSig} · no restan de este mes</span></h2>
     <div class="mobile-only list">${listaTj.map(k => { const t = porTarjeta[k] || {compras:0, cuotas:0}; return `<div class="row click" data-act="ir" data-filtro="tarjeta:${k}"><div class="t">${esc(nomTj(k))} <span class="ir" aria-hidden="true">›</span></div><div class="m">gasto total ${fmt(t.compras)}</div><div class="a num">${fmt(t.cuotas)}</div></div>`; }).join('')}
       <div class="row"><div class="t"><strong>A pagar en ${mesSig}</strong></div><div class="m">gasto total ${fmt(totCompras)}</div><div class="a num"><strong>${fmt(totCuotas)}</strong></div></div></div>
