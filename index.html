@@ -57,6 +57,11 @@
 .panel.plegable.abierta > h2{margin-bottom:12px}
 .plegable:not(.abierta) > :not(h2){display:none!important}
 .plegable:not(.abierta){padding-block:12px}
+.plegable.cta > h2{gap:8px}
+.plegable.cta > h2 > span:first-child{flex:1;min-width:0}
+.plegable.cta .ctares{display:none;font-family:var(--f-display);font-weight:600;font-size:15px;color:var(--ink);white-space:nowrap}
+.plegable.cta:not(.abierta) .ctares{display:inline}
+.plegable.cta:not(.abierta) .ctabtns{display:none}
 /* Color de acento elegido en Ajustes (el azul es el de fábrica) */
 :root[data-acento="verde"]{--accent:#1f7a4a;--accent-soft:color-mix(in srgb,#1f7a4a 13%,#ffffff)}
 @media (prefers-color-scheme: dark){:root:not([data-theme])[data-acento="verde"]{--accent:#5ec48d;--accent-soft:color-mix(in srgb,#5ec48d 22%,#0d131a)}}
@@ -133,6 +138,13 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 .hero .sub{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;opacity:.85}
 .flow{height:10px;border-radius:6px;background:color-mix(in srgb,var(--bg) 25%,transparent);overflow:hidden;display:flex}
 .flow i{display:block;height:100%}
+.flow{position:relative}
+.flow i.pd{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 2px,transparent 2px 5px)!important;opacity:.55}
+.flow i.ingp{position:absolute;top:0;bottom:0;right:0;z-index:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,currentColor 35%,transparent) 0 2px,transparent 2px 5px);opacity:.5}
+.flow i:not(.ingp){position:relative;z-index:1}
+.i-pend{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;background:repeating-linear-gradient(135deg,var(--muted) 0 1.5px,transparent 1.5px 4px);border:1px dashed var(--muted)}
+.catrow .cb b.pd{background:repeating-linear-gradient(135deg,var(--muted) 0 1.5px,transparent 1.5px 4px)!important;opacity:.6;border-radius:0 3px 3px 0}
+.catrow.solopend .cv{color:var(--muted);font-weight:500}
 .grid4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (min-width:640px){.grid4{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:4px;min-width:0}
@@ -283,6 +295,7 @@ details.mini[open] summary::before{transform:rotate(90deg)}
 .netoper{margin-left:auto;font-weight:600;font-size:15px;text-align:right}.netoper.pos{color:var(--good)}
 .rango{width:100%;accent-color:var(--accent);margin:6px 0 2px;height:28px}.rango-lbl{display:flex;justify-content:space-between;font-size:14px}
 .pto{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.pto-pend{background:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 4px);opacity:.8}
 .libre{white-space:nowrap}.pto-libre{background:color-mix(in srgb,var(--bg) 25%,transparent)}
 .wa-prev{white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.45;background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0;max-height:45vh;overflow:auto}
 .sem.encurso{outline:1.5px solid color-mix(in srgb,var(--bg) 70%,transparent);outline-offset:1.5px}
@@ -395,7 +408,9 @@ a.btn{text-decoration:none;display:inline-block}
 .catrow .cv{font-family:var(--f-display);font-weight:600;font-size:15px}
 .catrow .cs{grid-column:1/-1;font-size:12px;color:var(--muted)}
 .catrow .cb{grid-column:1/-1;display:block;height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 9%,transparent);margin-top:2px}
-.catrow .cb b{display:block;height:100%;border-radius:3px}
+.catrow .cb b{display:block;height:100%;border-radius:3px;flex:none}
+.catrow .cb{display:flex;overflow:hidden}
+.catrow .cb b:not(.pd):has(+ .pd){border-radius:3px 0 0 3px}
 /* Temas: Billete (verde agua, violeta y dorado) y Rambla (azul noche, naranja y celeste), cada uno claro y oscuro */
 :root[data-theme="billete"][data-modo="claro"]{
   --bg:#E6EEE8; --surface:#F6F9F6; --raise:#EDF3EF; --ink:#15302B; --muted:#4E655E; --line:#C7D6CD;
@@ -601,7 +616,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 118; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 119; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1293,6 +1308,21 @@ function gastosMes(mk, tplR){
   for (const x of itemsDelMes(addMes(mk, -1))){ const m = x.m; if (fuera(m) || !isCard(m) || m.estado === 'omitido') continue; const mia = x.uyu * parteCat(m); suma(todo, m.cat, mia); suma(tar, m.cat, mia); tarPag += x.uyu; if (esRec(m, tplR)) suma(rec, m.cat, mia); }
   return {todo, rec, tar, otros, tarPag};
 }
+// Lo pendiente del mes, por categoría (gastos que todavía no marcaste como pagados) y los ingresos por cobrar.
+// Se dibuja aparte, rayado y por atrás: cuando lo marcás pasa a la gráfica como definitivo.
+function pendCats(mk, tplR, pend){
+  const todo = {}, rec = {}; let ing = 0;
+  const suma = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+  for (const p of pend || pendientes(mk)){
+    if (p.kind === 'cob'){ ing += p.uyu; continue; }
+    const m = p.kind === 'mov' ? p.m : p.kind === 'plant' ? p.p : null; if (!m) continue;
+    if (m.tipo === 'ingreso'){ if (!m.compensado && !m.sinPlata && !pagoOtro(m)) ing += p.uyu; continue; }
+    if (m.tipo !== 'gasto' || m.tarjeta || m.ajeno || m.saldo || m.sinPlata || (m.split && m.split.modo === 'prestado')) continue;
+    const v = p.uyu * parteCat(m); if (v < 0.5) continue;
+    suma(todo, m.cat, v); if (p.kind === 'plant' || esRec(m, tplR)) suma(rec, m.cat, v);
+  }
+  return {todo, rec, ing};
+}
 // Valor de la UI de cada mes, para llevar los montos a pesos de hoy. Los meses viejos sin UI guardada salen del INE (algunos interpolados entre meses publicados).
 const UI_HIST = {'2023-09':5.7779,'2023-10':5.7837,'2023-11':5.8137,'2023-12':5.8439,'2024-01':5.8743,'2024-02':5.8975,'2024-03':5.9207,'2024-04':5.944,'2024-05':5.9675,'2024-06':5.991,'2024-07':6.0146,'2024-08':6.0383,'2024-09':6.0621,'2024-10':6.086};
 const hayUI = () => S.cfg.monedas.some(m => m.id === 'UI');
@@ -1319,7 +1349,8 @@ function serie(){
       if (x.m.tipo === 'gasto' && x.m.estado === 'pagado' && sumaInv(x.m)) invCat[x.m.cat] = (invCat[x.m.cat] || 0) + x.uyu;
     const inv = Object.values(invCat).reduce((a, v) => a + v, 0);
     const ext = itemsDelMes(mk).reduce((a, x) => a + (x.m.tipo === 'ingreso' && x.m.estado === 'pagado' && !x.m.compensado && !x.m.sinPlata && !pagoOtro(x.m) && !esIngHab(x.m, mk) ? x.uyu : 0), 0); // ingresos extra: los que no son habituales
-    out.push({mk, cats:{...r.cats}, todo:G.todo, rec:G.rec, tar:G.tar, tarSin, pagos:r.pagos, salida:r.salida - (r.invAho || 0), ahorro:r.ahorro, ing:r.ing, ext, inv, invCat, invMc: inv / (tasaEnMes(mc, mk) || 1), tmc: tasaEnMes(mc, mk) || 1, capMc});
+    const PD = mk >= inicio() ? pendCats(mk, tplR) : {todo:{}, rec:{}, ing:0};
+    out.push({mk, pTodo:PD.todo, pRec:PD.rec, ingP:PD.ing, cats:{...r.cats}, todo:G.todo, rec:G.rec, tar:G.tar, tarSin, pagos:r.pagos, salida:r.salida - (r.invAho || 0), ahorro:r.ahorro, ing:r.ing, ext, inv, invCat, invMc: inv / (tasaEnMes(mc, mk) || 1), tmc: tasaEnMes(mc, mk) || 1, capMc});
     mk = addMes(mk, 1);
   }
   return out;
@@ -2363,7 +2394,7 @@ function plegarAjustes(){
 function alternarSeccion(h){
   const sec = h.parentElement, k = sec.dataset.k, ab = !sec.classList.contains('abierta');
   sec.classList.toggle('abierta', ab); h.setAttribute('aria-expanded', String(ab));
-  if (ab) ajAbiertos.add(k); else ajAbiertos.delete(k);
+  if (ab === !k.startsWith('cta:')) ajAbiertos.add(k); else ajAbiertos.delete(k); // en Cuentas se recuerdan las cerradas
   lsSet('misgastos.ajustesAbiertos', JSON.stringify([...ajAbiertos]));
 }
 document.addEventListener('click', ev => { const h = ev.target.closest('.plegable > h2'); if (h && !ev.target.closest('button, a, input')) alternarSeccion(h); });
@@ -2612,9 +2643,10 @@ function vInicio(){
   const recHecho = Object.values(G.rec).reduce((a, v) => a + v, 0);
   const recFalta = pend.filter(p => p.kind === 'plant' ? p.p.tipo === 'gasto' && !p.p.tarjeta : p.kind === 'mov' && p.m && !isCard(p.m) && esRec(p.m, tplR)).reduce((a, p) => a + p.uyu, 0);
   const notaCat = (v, t, o) => [t >= 1 ? `${Math.abs(v - t) < 1 ? 'todo' : fmt(t)} con tarjeta` : '', o && o.v >= 1 ? `${fmt(o.v)} lo pagó ${[...o.quien].join(' y ')}` : ''].filter(Boolean).join(' · ');
-  const catL = CATS().map((c, i) => ({c, v: (r.cats[c.id] || 0) + (conTj[c.id] || 0), t: conTj[c.id] || 0, o: G.otros[c.id], i})).filter(x => x.v >= 1).sort((a,b) => b.v - a.v || a.i - b.i); // de mayor a menor gasto; las que están en 0 no se muestran
-  const catMax = Math.max(1, ...catL.map(x => x.v));
-  const catTiles = catL.map(({c, v, t, o}) => { const nota = notaCat(v, t, o); return `<button type="button" class="catrow" data-act="ir" data-filtro="cat:${esc(c.id)}" aria-label="Ver movimientos de ${esc(c.nombre)}"><span class="cn">${esc(c.nombre)}</span><span class="cv num">${fmt(v)}</span>${nota ? `<span class="cs">${nota}</span>` : ''}<i class="cb" aria-hidden="true"><b style="width:${Math.max(1, v / catMax * 100).toFixed(1)}%;background:${colCat(c.id)}"></b></i></button>`; }).join('');
+  const PD = pendCats(mk, tplR, pend); // lo que falta marcar, por categoría: se ve rayado al final de cada barra
+  const catL = CATS().map((c, i) => ({c, v: (r.cats[c.id] || 0) + (conTj[c.id] || 0), t: conTj[c.id] || 0, o: G.otros[c.id], p: PD.todo[c.id] || 0, i})).filter(x => x.v + x.p >= 1).sort((a,b) => b.v - a.v || b.p - a.p || a.i - b.i); // de mayor a menor gasto; las que están en 0 no se muestran
+  const catMax = Math.max(1, ...catL.map(x => x.v + x.p));
+  const catTiles = catL.map(({c, v, t, o, p}) => { const nota = [notaCat(v, t, o), p >= 1 ? `${fmt(p)} pendiente` : ''].filter(Boolean).join(' · '); return `<button type="button" class="catrow${v < 1 ? ' solopend' : ''}" data-act="ir" data-filtro="cat:${esc(c.id)}" aria-label="Ver movimientos de ${esc(c.nombre)}"><span class="cn">${esc(c.nombre)}</span><span class="cv num">${fmt(v)}</span>${nota ? `<span class="cs">${nota}</span>` : ''}<i class="cb" aria-hidden="true">${v >= 1 ? `<b style="width:${Math.max(1, v / catMax * 100).toFixed(1)}%;background:${colCat(c.id)}"></b>` : ''}${p >= 1 ? `<b class="pd" style="width:${(p / catMax * 100).toFixed(1)}%;background:${colCat(c.id)}"></b>` : ''}</i></button>`; }).join('');
   return `
   <div class="top sticky">${monthNav()}</div>
   ${bienvenida()}
@@ -2629,8 +2661,8 @@ function vInicio(){
         const sd = saldos(mk === hoyMes() ? hoy() : `${mk}-31`).por;
         const filas = cuentasDia().map(c => { const o = sd[c.id] || {}; const ks = [...new Set((c.monedas || []).concat(Object.keys(o).filter(k => Math.abs(o[k]) >= 0.5)))]; return {c, ms: ks.map(k => [k, o[k] || 0])}; }).filter(x => x.ms.length); // todas las monedas de cada cuenta, aunque estén en 0
         return filas.length || hayCambio ? `<div class="monedas">${filas.map(({c, ms}) => `<span>${esc(c.nombre)} ${ms.map(([k, v]) => `<b>${fmtEn(v, k)}</b>`).join(' · ')}</span>`).join('')}${hayCambio ? '<button class="btn inv" data-act="cambio">Cambiar moneda</button>' : ''}</div>` : ''; })() : ''}</div>
-    <div class="flow" aria-hidden="true"><i style="width:${w(r.salida+r.salP)}%;background:var(--flow-sal,var(--c-extras))"></i><i style="width:${w(Math.max(0, r.ahorro+r.ahoP))}%;background:var(--flow-aho,var(--c-ahorro))"></i></div>
-    <div class="sub num"><button type="button" class="lnk" data-act="ir" data-filtro="ingreso">Ingresos ${fmt(r.ing + r.ingP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="salidas"><i class="pto" style="background:var(--flow-sal,var(--c-extras))"></i>Salidas ${fmt(r.salida + r.salP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="mover"><i class="pto" style="background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahorro + r.ahoP <= -1 ? `Sacado del ahorro ${fmt(-(r.ahorro + r.ahoP))}` : `Ahorro ${fmt(r.ahorro + r.ahoP)}`}</button>${r.saldoFin >= 1 ? `<span class="libre"><i class="pto pto-libre"></i>Libre ${fmt(r.saldoFin)}</span>` : ''}${Math.abs(r.ext + r.extP) >= 1 ? `<button type="button" class="lnk" data-act="ir" data-filtro="mover">${r.ext + r.extP > 0 ? 'Depósitos' : 'Retiros'} ${fmt(Math.abs(r.ext + r.extP))}</button>` : ''}</div>
+    <div class="flow" aria-hidden="true">${r.ingP >= 1 ? `<i class="ingp" style="width:${w(r.ingP)}%"></i>` : ''}<i style="width:${w(r.salida)}%;background:var(--flow-sal,var(--c-extras))"></i>${r.salP >= 1 ? `<i class="pd" style="width:${w(r.salP)}%;background:var(--flow-sal,var(--c-extras))"></i>` : ''}<i style="width:${w(Math.max(0, r.ahorro))}%;background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahoP >= 1 ? `<i class="pd" style="width:${w(r.ahoP)}%;background:var(--flow-aho,var(--c-ahorro))"></i>` : ''}</div>
+    <div class="sub num"><button type="button" class="lnk" data-act="ir" data-filtro="ingreso">Ingresos ${fmt(r.ing + r.ingP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="salidas"><i class="pto" style="background:var(--flow-sal,var(--c-extras))"></i>Salidas ${fmt(r.salida + r.salP)}</button><button type="button" class="lnk" data-act="ir" data-filtro="mover"><i class="pto" style="background:var(--flow-aho,var(--c-ahorro))"></i>${r.ahorro + r.ahoP <= -1 ? `Sacado del ahorro ${fmt(-(r.ahorro + r.ahoP))}` : `Ahorro ${fmt(r.ahorro + r.ahoP)}`}</button>${r.saldoFin >= 1 ? `<span class="libre"><i class="pto pto-libre"></i>Libre ${fmt(r.saldoFin)}</span>` : ''}${r.ingP + r.salP + Math.max(0, r.ahoP) >= 1 ? `<span class="libre"><i class="pto pto-pend"></i>Rayado: pendiente</span>` : ''}${Math.abs(r.ext + r.extP) >= 1 ? `<button type="button" class="lnk" data-act="ir" data-filtro="mover">${r.ext + r.extP > 0 ? 'Depósitos' : 'Retiros'} ${fmt(Math.abs(r.ext + r.extP))}</button>` : ''}</div>
   </section>
   ${mk === hoyMes() ? bandejaRevisar() : ''}
   ${tarjetaViajes()}
@@ -2809,7 +2841,9 @@ function vCuentas(){
   const panel = c => {
     const o = s.por[c.id] || {};
     const total = c.monedas.reduce((a,mo) => a + (o[mo]||0) * tasaDe(mo), 0);
-    return `<section class="panel acc"><h2><span style="font-family:var(--f-display);font-size:15px;color:var(--ink)">${esc(c.nombre)}<span class="tag${c.tipo==='ahorro'?' aho':''}">${c.tipo==='ahorro' ? 'Ahorro' : 'Día a día'}</span></span><span><button class="btn ghost" data-act="ir" data-filtro="cuenta:${c.id}">Movimientos</button><button class="btn ghost" data-act="ctaedit" data-id="${c.id}">Editar</button></span></h2>
+    const k = 'cta:' + c.id, ab = !ajAbiertos.has(k); // en Cuentas se guarda cuáles cerraste: todas arrancan abiertas
+    const resumenCta = c.monedas.length === 1 ? fmtEn(o[c.monedas[0]] || 0, c.monedas[0]) : c.monedas.length ? fmt(total) : '';
+    return `<section class="panel acc plegable cta${ab ? ' abierta' : ''}" data-k="${esc(k)}"><h2 role="button" tabindex="0" aria-expanded="${ab}"><span style="font-family:var(--f-display);font-size:15px;color:var(--ink)">${esc(c.nombre)}<span class="tag${c.tipo==='ahorro'?' aho':''}">${c.tipo==='ahorro' ? 'Ahorro' : 'Día a día'}</span></span><span class="ctares num">${resumenCta}</span><span class="ctabtns"><button class="btn ghost" data-act="ir" data-filtro="cuenta:${c.id}">Movimientos</button><button class="btn ghost" data-act="ctaedit" data-id="${c.id}">Editar</button></span></h2>
       <div class="list">${c.monedas.map(mo => `<div class="row"><div class="t">${esc(MON(mo).nombre)}</div><div class="m">${esPpal(mo) ? 'al día de hoy' : '≈ ' + fmt((o[mo]||0) * tasaDe(mo))}</div><div class="a num">${fmtEn(o[mo]||0, mo)}</div></div>`).join('')}
       ${c.monedas.length > 1 ? `<div class="row"><div class="t">Total</div><div class="m">en ${esc(MON(monP().id).nombre.toLowerCase())}</div><div class="a num">${fmt(total)}</div></div>` : ''}</div></section>`;
   };
@@ -2840,7 +2874,7 @@ const etiquetaMes = mk => corto(mk) + (mk === hoyMes() ? '*' : '');
 function aPesosHoy(all){
   if (S.vistaAn !== 'real' || !hayUI()) return all;
   const u = uiMes(hoyMes()), k = (o, f) => Object.fromEntries(Object.entries(o).map(([a, v]) => [a, v * f]));
-  return all.map(x => { const f = u / (uiMes(x.mk) || u); return {...x, todo:k(x.todo, f), rec:k(x.rec, f), tar:k(x.tar, f), cats:k(x.cats, f), tarSin:x.tarSin * f, pagos:x.pagos * f, salida:x.salida * f, ahorro:x.ahorro * f, ing:x.ing * f, ext:x.ext * f}; });
+  return all.map(x => { const f = u / (uiMes(x.mk) || u); return {...x, todo:k(x.todo, f), rec:k(x.rec, f), tar:k(x.tar, f), cats:k(x.cats, f), tarSin:x.tarSin * f, pagos:x.pagos * f, salida:x.salida * f, ahorro:x.ahorro * f, ing:x.ing * f, ext:x.ext * f, ingP:x.ingP * f, pTodo:k(x.pTodo, f), pRec:k(x.pRec, f)}; });
 }
 // Series de las gráficas de gastos (k: 'todo' salidas, 'rec' recurrentes, 'tar' tarjeta). En salidas: las 6 más grandes y el resto junto en "Otras".
 // Tocando una referencia (o una fila de abajo) la gráfica muestra solo esa serie, para compararla mes a mes; S.anSolo guarda la elegida en cada gráfica.
@@ -2884,7 +2918,7 @@ function vAnalisis(){
   const ch = (k,l) => `<button class="chip" data-act="anio" data-a="${k}" aria-pressed="${S.anio===k}">${l}</button>`;
   const mc = monCap(), sim = esc(monLbl(monP().id)), unidad = pct ? '% del ingreso habitual' : real ? sim + ' de hoy' : sim;
   const hayExt = sel.some(x => x.ext >= 1), lblIng = pct ? 'Ingresos habituales = 100 %' : hayExt ? 'Ingresos habituales' : 'Ingresos';
-  const legIng = `<span><i style="background:var(--c-ing);height:3px"></i>${lblIng}</span>` + (sel.some(x => x.ext >= 1) ? `<span><i style="background:repeating-linear-gradient(90deg,var(--c-ing) 0 5px,transparent 5px 9px);height:3px"></i>Ingresos totales</span>` : '');
+  const legIng = `<span><i style="background:var(--c-ing);height:3px"></i>${lblIng}</span>` + (sel.some(x => x.ext >= 1) ? `<span><i style="background:repeating-linear-gradient(90deg,var(--c-ing) 0 5px,transparent 5px 9px);height:3px"></i>Ingresos totales</span>` : '') + `${sel.some(x => Object.values(x.pTodo || {}).some(v => v >= 1)) ? '<span><i class="i-pend"></i>Pendiente, sin marcar</span>' : ''}${sel.some(x => (x.ingP || 0) >= 1) ? '<span><i style="background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 7px);height:3px"></i>Ingresos con lo pendiente</span>' : ''}`;
   const G1 = gruposChart(sel, 'todo', 'ch1'), G4 = gruposChart(sel, 'rec', 'ch4'), G5 = gruposChart(sel, 'tar', 'ch5');
   const notaCurso = enCurso ? `<p class="note" style="margin:6px 0 0">* ${esc(nombreMes(hoyMes()))} está en curso: se ve en las gráficas, pero no entra en los totales, los promedios ni la tasa.</p>` : '';
   return `
@@ -2907,7 +2941,7 @@ function vAnalisis(){
     <p class="note">Tocá una categoría (acá o en las referencias de cada gráfica) para verla sola y compararla mes a mes. Cuenta lo que salió de tu bolsillo, también lo de tarjeta: cada compra cuenta el mes en que pagás el resumen (y en cuotas, una por mes). De lo compartido cuenta solo tu parte, la haya pagado quien la haya pagado. ${tarSin >= 1 ? '"Tarjeta sin detalle" es lo que pagaste de tarjeta sin compras cargadas en la app, como intereses o cargos.' : ''}</p></section>
   <section class="panel"><h2>Gastos recurrentes <span>${real ? sim + ' de hoy' : sim}</span></h2>
     <div class="chartbox"><canvas id="ch4" aria-label="Barras apiladas de gastos recurrentes por categoría"></canvas></div>
-    <div class="legend">${leyenda(G4, 'ch4', '')}</div>
+    <div class="legend">${leyenda(G4, 'ch4', sel.some(x => Object.values(x.pRec || {}).some(v => v >= 1)) ? '<span><i class="i-pend"></i>Pendiente, sin marcar</span>' : '')}</div>
     <h3 class="label" style="margin:16px 0 6px">Promedio por mes · ${fmt(totRec)}</h3>
     ${filasRec.length ? resumenBarras(filasRec) : '<p class="empty">Aparece cuando tengas gastos recurrentes.</p>'}
     <p class="note">Es una parte de la gráfica de arriba: los gastos de todos los meses (Ajustes → Gastos recurrentes), pagados con cuenta o con tarjeta.</p></section>
@@ -2956,7 +2990,7 @@ function dibujarGraficas(){
   const money = v => Math.abs(v) >= 1000 ? sim + ' ' + Math.round(v/1000).toLocaleString('es-UY') + ' mil' : sim + ' ' + Math.round(v).toLocaleString('es-UY');
   const xs = {grid:{display:false}, ticks:{maxRotation:0, autoSkip:true, maxTicksLimit:12}};
   const base = (enCap, stacked) => ({responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
-    plugins:{legend:{display:false}, tooltip:{callbacks:{label:c => `${c.dataset.label}: ${enCap ? fmtEn(c.parsed.y, mc) : fmt(c.parsed.y)}`}}},
+    plugins:{legend:{display:false}, tooltip:{filter: c => c.parsed.y != null && !(c.dataset.stack === 'ip' && !((sel[c.dataIndex] || {}).ingP >= 1)), callbacks:{label:c => `${c.dataset.label}: ${enCap ? fmtEn(c.parsed.y, mc) : fmt(c.parsed.y)}`}}},
     scales:{x:{...xs, stacked}, y:{stacked, grid:{color:grid}, border:{display:false}, ticks:{callback: enCap ? (v => monLbl(mc) + ' ' + v.toLocaleString('es-UY')) : money}}}});
   // En "% del ingreso" cada barra se divide por el ingreso habitual de su mes (sin extras)
   const pct = S.vistaAn === 'pct', P_ = (v, x) => pct ? (ingHab(x) > 0 ? v / ingHab(x) * 100 : null) : v;
@@ -2965,12 +2999,19 @@ function dibujarGraficas(){
   const lineaIng = () => ({type:'line', label: pct ? 'Ingresos habituales (100 %)' : hayExt ? 'Ingresos habituales' : 'Ingresos', data:sel.map(x => pct ? (ingHab(x) > 0 ? 100 : null) : ingHab(x)), borderColor:css('--c-ing'), borderWidth:2, pointRadius: sel.length < 3 ? 3 : 0, tension:.25, stack:'i'});
   // Con extras: además de los habituales, una línea punteada con los ingresos totales (habituales + extras)
   const lineaTot = () => ({type:'line', label: pct ? 'Ingresos totales (% del habitual)' : 'Ingresos totales', data:sel.map(x => pct ? (ingHab(x) > 0 ? x.ing / ingHab(x) * 100 : null) : x.ing), borderColor:css('--c-ing'), borderDash:[5, 4], borderWidth:2, pointRadius: sel.length < 3 ? 3 : 0, tension:.25, stack:'it'});
-  const serieBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => P_(g.v(x), x)), backgroundColor:g.colR(), stack:'s', borderRadius:2})).concat(G.solo ? [] : [lineaIng()].concat(hayExt ? [lineaTot()] : [])); // sola: sin la línea, la escala se ajusta a esa serie
+  // Pendientes: rayado gris arriba de cada barra, e ingresos por cobrar como una línea punteada gris por atrás de la de ingresos
+  const rayas = (() => { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'), col = css('--muted') || '#888';
+    g.globalAlpha = .22; g.fillStyle = col; g.fillRect(0, 0, 8, 8); g.globalAlpha = .7; g.strokeStyle = col; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(-2, 10); g.lineTo(10, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(6, 10); g.lineTo(10, 6); g.stroke(); return g.createPattern(c, 'repeat'); })();
+  const pendDe = (x, k, G) => { const o = x[k] || {}; return G.solo ? (o[G.solo.id] || 0) : Object.values(o).reduce((a, v) => a + v, 0); };
+  const barraPend = (k, G, conPct) => sel.some(x => pendDe(x, k, G) >= 1) ? [{type:'bar', label:'Pendiente (sin marcar)', data:sel.map(x => { const v = pendDe(x, k, G); return v >= 1 ? (conPct ? P_(v, x) : v) : null; }), backgroundColor:rayas, borderColor:css('--muted'), borderWidth:{top:1, left:0, right:0, bottom:0}, borderDash:[3, 3], stack:'s', borderRadius:2}] : [];
+  const lineaIngP = () => sel.some(x => (x.ingP || 0) >= 1) ? [{type:'line', label:'Ingresos con lo pendiente', data:sel.map((x, i) => !((x.ingP || 0) >= 1 || ((sel[i + 1] || {}).ingP || 0) >= 1) ? null : pct ? (ingHab(x) > 0 ? (ingHab(x) + (x.ingP || 0)) / ingHab(x) * 100 : null) : ingHab(x) + (x.ingP || 0)), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, pointRadius: c => (sel[c.dataIndex] && sel[c.dataIndex].ingP >= 1) ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'ip', order:20}] : [];
+  const serieBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => P_(g.v(x), x)), backgroundColor:g.colR(), stack:'s', borderRadius:2})).concat(barraPend('pTodo', G, true)).concat(G.solo ? [] : [lineaIng()].concat(hayExt ? [lineaTot()] : []).concat(lineaIngP())); // sola: sin la línea, la escala se ajusta a esa serie
   const c1 = $('#ch1'), c2 = $('#ch2'), c3 = $('#ch3'), c4 = $('#ch4'), c5 = $('#ch5');
   if (c1) charts.push(new Chart(c1, {data:{labels, datasets: serieBarras(gruposChart(sel, 'todo', 'ch1'))}, options: optsIng()}));
   // Recurrentes y tarjeta: solo lo que son, en pesos (sin comparar con ingresos)
   const soloBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => g.v(x)), backgroundColor:g.colR(), stack:'s', borderRadius:2}));
-  if (c4) charts.push(new Chart(c4, {data:{labels, datasets: soloBarras(gruposChart(sel, 'rec', 'ch4'))}, options: base(false, true)}));
+  if (c4){ const G4 = gruposChart(sel, 'rec', 'ch4'); charts.push(new Chart(c4, {data:{labels, datasets: soloBarras(G4).concat(barraPend('pRec', G4, false))}, options: base(false, true)})); }
   if (c5) charts.push(new Chart(c5, {data:{labels, datasets: soloBarras(gruposChart(sel, 'tar', 'ch5'))}, options: base(false, true)}));
   if (c2) charts.push(new Chart(c2, {type:'bar', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Ahorro', data:selCap.map(x => Math.max(0, x.ahorro)), backgroundColor:css('--c-ahorro'), borderRadius:3}]}, options: base(false, false)}));
   if (c3) charts.push(new Chart(c3, {type:'line', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Capital', data:selCap.map(x=>x.capMc), borderColor:css('--accent'), backgroundColor:css('--accent-soft'), fill:true, borderWidth:2, pointRadius: selCap.length < 3 ? 3 : 0, pointHoverRadius:4, tension:.25}]}, options: base(true, false)}));
