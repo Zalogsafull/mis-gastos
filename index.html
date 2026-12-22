@@ -623,7 +623,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 121; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 122; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2615,7 +2615,7 @@ function vInicio(){
     if (p.kind === 'cob') return `<div class="prow"><div class="t" data-act="ir" data-filtro="persona:${p.persona}">Cobrarle a ${esc(nomPer(p.persona))}<small>Gastos compartidos de este mes</small></div><span class="num">${fmt(p.uyu)}</span><button class="btn ok" data-act="saldar" data-p-id="${p.persona}" data-dir="recibi" data-v="${p.monto}">Cobrado</button><span></span></div>`;
     if (p.kind === 'per') return `<div class="prow"><div class="t" data-act="ir" data-filtro="persona:${p.persona}">Pagarle a ${esc(nomPer(p.persona))}<small>Gastos compartidos de este mes</small></div><span class="num">${fmt(p.uyu)}</span><button class="btn ok" data-act="saldar" data-p-id="${p.persona}" data-dir="pague" data-v="${p.monto}">Pagar</button><span></span></div>`;
     if (p.kind === 'est') return `<div class="prow"><div class="t" data-act="pagoest" data-tj="${p.tarjeta}" data-mon="${p.mon}" data-v="${p.monto}">Pago ${esc(nomTj(p.tarjeta))}${esPpal(p.mon) ? '' : ` en ${esc(MON(p.mon).nombre.toLowerCase())}`}<small>${vencTxt(TJ(p.tarjeta), mk)}${p.parcial ? 'Lo que falta del resumen de ' : 'Estimado con las cuotas de '}${nombreMes(addMes(mk,-1)).toLowerCase()}${p.entra > 0.004 ? ` + ${fmtEn(p.entra, p.mon)} que pasaron del mes anterior` : p.entra < -0.004 ? ` − ${fmtEn(-p.entra, p.mon)} a favor del mes anterior` : ''}${esPpal(p.mon) ? '' : ` · ≈ ${fmt(p.uyu)}`}</small></div><span class="num">${fmtEn(p.monto, p.mon)}</span><button class="btn ok" data-act="pagoest" data-tj="${p.tarjeta}" data-mon="${p.mon}" data-v="${p.monto}">Pagar</button><button class="btn ghost" data-act="estquitar" data-tj="${p.tarjeta}" data-mon="${p.mon}" aria-label="No corresponde: quitar este estimado">Quitar</button></div>`;
-    if (p.kind === 'mov') return `<div class="prow"><div class="t" data-act="edit" data-id="${p.m.id}">${esc(p.m.concepto)}<small>${p.m.plantilla ? vencTxt(S.plant.find(x => x.id === p.m.plantilla), mk) : ''}${esc(etiqueta(p.m))}${!esPpal(p.m.moneda)?' · '+fmtM(p.m):''}</small></div><span class="num">${fmt(p.uyu)}</span><button class="btn ok" data-act="pagar" data-id="${p.m.id}">${okTxt(p.m.tipo)}</button><span></span></div>`;
+    if (p.kind === 'mov') return `<div class="prow"><div class="t" data-act="edit" data-id="${p.m.id}">${esc(p.m.concepto)}<small>${p.m.plantilla ? vencTxt(S.plant.find(x => x.id === p.m.plantilla), mk) : ''}${esc(etiqueta(p.m))}${!esPpal(p.m.moneda)?' · '+fmtM(p.m):''}</small></div><span class="num">${fmt(p.uyu)}</span><button class="btn ok" data-act="pagar" data-id="${p.m.id}">${okTxt(p.m.tipo)}</button>${p.m.plantilla ? `<button class="btn ghost" data-act="movskip" data-id="${p.m.id}" aria-label="No aplica este mes">Omitir</button>` : `<button class="btn ghost" data-act="movquitar" data-id="${p.m.id}" aria-label="Borrar este movimiento pendiente">Quitar</button>`}</div>`;
     const t = p.p;
     const sub = `${t.tipo==='gasto' ? (t.tarjeta ? nomTj(t.tarjeta) : nomCat(t.cat)) + (t.persona && PER(t.persona) ? ' · a ' + nomPer(t.persona) : '') : t.tipo==='mover' ? `${nomCta(t.de)} → ${nomCta(t.a)}` : t.persona && PER(t.persona) ? 'Te lo paga ' + nomPer(t.persona) : 'Ingreso'} · ${t.tipo === 'ingreso' && descuentosDe(t.id).length && totalDesc(t.id, mk) >= 1 ? `neto ${fmtM(t)} + descuentos ${fmt(totalDesc(t.id, mk))}` : esPpal(t.moneda) ? 'monto habitual' : fmtM(t)}`;
     return `<div class="prow"><div class="t" data-act="plantform" data-id="${t.id}">${esc(t.nombre)}<small>${vencTxt(t, mk)}${esc(sub)}${+t.vence && !vencTxt(t, mk) ? ' · vence el ' + Math.min(+t.vence, 31) : ''}</small></div><span class="num">${fmt(p.uyu)}</span><button class="btn ok" data-act="${(t.tipo === 'ingreso' && descuentosDe(t.id).length) || (t.persona && PER(t.persona) && t.tipo !== 'mover') ? 'plantform' : 'plantok'}" data-id="${t.id}">${okTxt(t.tipo)}</button><button class="btn ghost" data-act="plantskip" data-id="${t.id}" aria-label="No aplica este mes">Omitir</button></div>`;
@@ -4757,6 +4757,14 @@ document.addEventListener('click', async ev => {
       return;
     }
     try { await S.db.collection(COL.movs).doc(t.dataset.id).update({estado:'pagado'}); toast('Marcado'); } catch(e){ toast('No se pudo guardar'); } return; }
+  if (a === 'movskip' || a === 'movquitar'){ // pendiente ya cargado: si viene de un recurrente se omite este mes; si no, se borra (dos toques)
+    const m = S.movs.find(x => x.id === t.dataset.id); if (!m) return;
+    if (a === 'movquitar'){ if (!t.dataset.armed){ t.dataset.armed = '1'; t.textContent = '¿Seguro?'; setTimeout(() => { if (t.isConnected){ delete t.dataset.armed; t.textContent = 'Quitar'; } }, 4000); return; }
+      t.disabled = true; if (await borrar(COL.movs, m.id)) toast(`${m.concepto || 'Movimiento'}: borrado`); else t.disabled = false; return; }
+    t.disabled = true;
+    try { await S.db.collection(COL.movs).doc(m.id).update({estado:'omitido'}); toast(`${m.concepto || 'Movimiento'}: no aplica este mes`); } catch(e){ toast('No se pudo guardar'); t.disabled = false; }
+    return;
+  }
   if (a === 'plantok' || a === 'plantskip'){
     const p = S.plant.find(x => x.id === t.dataset.id); if (!p) return;
     t.disabled = true;
