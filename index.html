@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-Bsmzzu2hB91qYoNhRwMgb6QZpdi6EJAbHSuxLAzjr9M=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
+<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-wK7IR2PPqsTy0CDMTQ8d65UdG4zzK2jEboVNaca5Udc=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14202c">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -626,7 +626,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 124; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 125; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1249,7 +1249,7 @@ function efectos(m){
 function efectos0(m){
   const v = m.monto || 0;
   if (m.compensado || m.ajeno || m.sinPlata) return []; // ajeno: lo pagó otra persona en una salida; sinPlata: deuda de antes, no mueve plata
-  if (m.saldo && m.enPesos){ const vp = v * (m.tasa || tasaDe(m.moneda)) * factorPago(m); return [{c:m.cuenta, mon:monP().id, v: m.tipo === 'ingreso' ? vp : -vp}]; } // deuda en dólares pagada en pesos
+  if (m.enPesos && (m.saldo || (m.tipo === 'gasto' && m.cuenta && !isCard(m) && !pagoOtro(m)))){ const vp = v * (m.tasa || tasaDe(m.moneda)) * factorPago(m); return [{c:m.cuenta, mon:monP().id, v: m.tipo === 'ingreso' ? vp : -vp}]; } // deuda en dólares pagada en pesos
   if (m.tipo === 'gasto') return isCard(m) || pagoOtro(m) ? [] : [{c:m.cuenta, mon:m.moneda, v:-v * factorPago(m)}];
   if (m.tipo === 'ingreso') return [{c:m.cuenta, mon:m.moneda, v: v * factorPago(m)}];
   if (m.tipo === 'pago') return [{c:m.cuenta, mon:m.moneda, v:-v}];
@@ -1509,7 +1509,11 @@ async function leerCopia(file){
   const [cn, cid] = COL.cfg.split('/');
   if (!d || typeof (d[COL.movs] || {}) !== 'object'){ toast('Ese archivo no es una copia de Mis gastos'); return; }
   IMP = {datos:d, fecha:o.exportado, nMovs:Object.keys(d[COL.movs] || {}).length, nPlant:Object.keys(d[COL.plant] || {}).length, cfg:(d[cn] || {})[cid] || null};
-  $('#overlay').innerHTML = `<div class="scrim" data-act="close"><div class="sheet anim" role="dialog" aria-modal="true" aria-label="Importar copia">
+  mostrarImport();
+}
+function mostrarImport(){ // se vuelve a dibujar al elegir Juntar o Reemplazar, sin la animación de entrada
+  const re = !!$('#overlay [aria-label="Importar copia"]');
+  $('#overlay').innerHTML = `<div class="scrim" data-act="close"><div class="sheet${re ? '' : ' anim'}" role="dialog" aria-modal="true" aria-label="Importar copia">
     <header><h3>Importar copia de seguridad</h3><button type="button" class="iconbtn" data-act="close" aria-label="Cerrar">${chev('M6 6l12 12M18 6L6 18')}</button></header>
     <div class="list">
       <div class="row"><div class="t">Copia del</div><div class="a num">${IMP.fecha ? esc(new Date(IMP.fecha).toLocaleString('es-UY', {dateStyle:'medium', timeStyle:'short'})) : '—'}</div></div>
@@ -1517,14 +1521,35 @@ async function leerCopia(file){
       <div class="row"><div class="t">Gastos recurrentes</div><div class="a num">${IMP.nPlant}</div></div>
       <div class="row"><div class="t">Cuentas y tarjetas</div><div class="a num">${IMP.cfg ? `${(IMP.cfg.cuentas || []).length} y ${(IMP.cfg.tarjetas || []).length}` : '—'}</div></div>
     </div>
-    <p class="note" style="margin:0">${S.movs.length || S.plant.length || S.cfgExiste ? `Reemplaza todo lo que hay ahora en ${S.modo === 'local' ? 'este dispositivo' : 'tu cuenta'} (${S.movs.length} movimientos). Si querés guardarlo, exportá una copia antes.` : 'Se van a cargar estos datos en la app.'}</p>
+    ${S.movs.length || S.plant.length || S.cfgExiste ? `<div class="field"><span class="label">Qué hacer con lo que ya tenés (${S.movs.length} movimientos)</span>
+      <div class="chips fila"><button type="button" class="chip" data-act="impmodo" data-v="juntar" aria-pressed="${IMP.modo !== 'reemplazar'}">Juntar</button><button type="button" class="chip" data-act="impmodo" data-v="reemplazar" aria-pressed="${IMP.modo === 'reemplazar'}">Reemplazar todo</button></div>
+      <span class="note">${IMP.modo === 'reemplazar' ? `Deja solo lo de la copia${driveConectado() ? ', también en tus otros dispositivos' : ''}. Lo que cargaste después de la copia se borra. Si querés guardarlo, exportá una copia antes.` : 'Suma lo de la copia que no tenés y no borra ni cambia nada de lo que ya está. Tus ajustes quedan como están.'}</span></div>` : '<p class="note" style="margin:0">Se van a cargar estos datos en la app.</p>'}
     <div class="actions"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button type="button" class="btn primary" data-act="impok">Importar</button></div>
   </div></div>`;
+}
+// Juntar: agrega lo de la copia que no está; no borra ni pisa nada, y no revive lo que borraste a propósito
+async function juntarCopia(datos){
+  const meta = (S.db.crudo ? S.db.crudo()[META] : null) || {}, actual = S.db.crudo ? S.db.crudo() : {};
+  let n = 0;
+  for (const col of [COL.movs, COL.plant, 'planilla', 'hist', 'eventos']){
+    const ya = col === COL.movs ? new Set(S.movs.map(m => m.id)) : col === COL.plant ? new Set(S.plant.map(p => p.id)) : new Set(Object.keys(actual[col] || {}));
+    for (const [id, d] of Object.entries(datos[col] || {})){
+      if (ya.has(id) || ((meta[col] || {})[id] || {}).del) continue;
+      await S.db.collection(col).doc(id).set(d); n++;
+      if (n % 25 === 0) toast(`Guardando… ${n}`);
+    }
+  }
+  const [cn, cid] = COL.cfg.split('/');
+  if (!S.cfgExiste && datos[cn] && datos[cn][cid]) await S.db.doc(COL.cfg).set(datos[cn][cid]);
+  return n;
 }
 async function aplicarImport(btn){
   if (!IMP) return;
   btn.disabled = true; btn.textContent = 'Importando…';
-  try { await volcar(S.db, IMP.datos, {movs:[...S.movs], plant:[...S.plant]}); IMP = null; cerrar(); toast('Copia importada'); if (S.db.local) render(); }
+  const juntar = IMP.modo !== 'reemplazar' && (S.movs.length || S.plant.length || S.cfgExiste);
+  try {
+    if (juntar){ const n = await juntarCopia(IMP.datos); IMP = null; cerrar(); toast(n ? `Copia juntada: ${n === 1 ? 'se agregó 1 dato' : `se agregaron ${n} datos`}` : 'La copia no tenía nada nuevo'); render(); return; }
+    await volcar(S.db, IMP.datos, {movs:[...S.movs], plant:[...S.plant]}); IMP = null; cerrar(); toast('Copia importada'); if (S.db.local) render(); }
   catch(e){ btn.disabled = false; btn.textContent = 'Importar'; toast('No se pudo importar. Probá de nuevo.'); }
 }
 // Archivo que agrega ítems a meses de la planilla, sin reemplazar nada. Cada ítem trae una marca (imp): si ya está, no se repite.
@@ -2565,6 +2590,7 @@ function banner(){
     if (D.error) return `<div class="status warn">${esc(D.error)}</div>`;
     return '';
   }
+  if (navigator.onLine === false) return `<div class="status warn">Sin conexión: lo que cargues queda guardado en este teléfono.</div>`;
   if (S.view === 'inicio' && S.modo === 'local' && S.movs.length >= 15){
     const u = lsGet(LS.respaldo), dias = u ? Math.round((new Date(hoy()) - new Date(u)) / 864e5) : null;
     if (dias === null || dias > 30) return `<div class="panel status warn" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>Tus datos están solo en este teléfono. ${u ? `Tu última copia de seguridad es de hace ${dias} días.` : 'Todavía no hiciste una copia de seguridad.'}</span><button class="btn" data-act="respaldo">Exportar copia</button></div>`;
@@ -2596,7 +2622,7 @@ function filaMov(x){
   if (m.split && (m.split.con || []).length) extra.push(`<span class="pill est">${m.split.modo === 'pedido' ? 'Se lo pedí a ' + esc(nomPer(m.split.pagador)) : pagoOtro(m) ? 'Pagó ' + esc(nomPer(m.split.pagador)) : m.split.modo === 'prestado' ? 'Prestado a ' + esc(nomPer(m.split.con[0])) : 'Dividido con ' + esc(m.split.con.map(nomPer).join(', '))}</span>`);
   if (m.cargo) extra.push(`<span class="pill est">${m.estado === 'pend' ? (m.tipo === 'ingreso' ? 'Te lo paga ' : 'Se lo pagás a ') : m.enPago ? 'En el pago del ' + diaMes(m.enPago) : m.compensado ? 'Descontado con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${m.compensado && m.enPago ? '' : esc(nomPer(m.cargo))}</span>`);
   if (m.saldo) extra.push(`<span class="pill est">${m.sinPlata && /^Ajuste/.test(m.concepto || '') ? 'Ajuste, no mueve plata · ' : m.sinPlata ? 'Deuda de antes con ' : m.tipo === 'ingreso' ? 'Me pagó ' : 'Le pagué a '}${esc(nomPer(m.saldo))}</span>`);
-  if (m.saldo && m.enPesos) extra.push(`<span class="pill">Pagado en pesos a $ ${esc(dec(m.tasa))}</span>`);
+  if (m.enPesos) extra.push(`<span class="pill">Pagado en pesos a $ ${esc(dec(m.tasa))}</span>`);
   if (m.saldo && +m.cubre > 0) extra.push(`<span class="pill">Total ${esc(fmtM(m))}, incluye ${esc(fmtEn(+m.cubre, m.moneda))} de recurrentes</span>`); // el total es informativo: lo de los recurrentes ya está en ellos
   const pv = m.virtual === 'plant' && S.plant.find(x => x.id === m.pid);
   const meta = [x.ef, m.virtual === 'plant' ? (pv && +pv.vence ? 'vence el ' + pv.vence : 'monto habitual') : m.virtual ? 'este mes' : dia(m.fecha), etiqueta(m), isCard(m) ? '' : medioTxt(m), !esPpal(m.moneda) ? fmtM(m) + (x.cuotas>1?' total':'') : '', m.shMon && m.shMonto != null ? `${m.shSim || 'otra moneda'} ${nf(+m.shMonto, 2)} originales` : '', m.traslado && +m.traslado.monto ? (m.traslado.monto > 0 ? `pasan ${fmtEn(m.traslado.monto, m.traslado.moneda)} al mes siguiente` : `${fmtEn(-m.traslado.monto, m.traslado.moneda)} a favor para el mes siguiente`) : ''].filter(Boolean).join(' · ');
@@ -3396,6 +3422,7 @@ function abrirHoja(re){
     medio = `<div class="field"><span class="label">Pagado con</span><div class="chips fila">${opts.map(([v, l]) => `<button type="button" class="chip${v.startsWith('t:') ? ' tj' : ''}" data-f="medio" data-v="${esc(v)}" aria-pressed="${val === v}"${v.startsWith('t:') ? ' title="Tarjeta de crédito"' : ''}>${esc(l)}</button>`).join('')}</div></div>`;
   }
   else if (F.tipo === 'ingreso') medio = `<div class="field"><span class="label">Entra en</span>${chipsDe('f', 'cuenta', ctas, F.cuenta)}</div>`;
+  medio += avisoSinMoneda();
   if (F.saldo && !F.split && F.tipo === 'ingreso') medio += `<label class="check"><input type="checkbox" id="f-sinplata" ${F.sinPlata ? 'checked' : ''}> Es una deuda de antes (no mueve plata)</label>`;
   if (F.saldo && !F.split && F.sinPlata) medio = `<p class="note" style="margin:0">No entra ni sale plata de tus cuentas: solo cambia la cuenta con ${esc(nomPer(F.saldo))}.</p>${F.tipo === 'ingreso' ? `<label class="check"><input type="checkbox" id="f-sinplata" checked> Es una deuda de antes (no mueve plata)</label>` : ''}`;
   else if (F.tipo === 'gasto' && F.saldo && !F.split && mediosDe(F.saldo) && (mediosDe(F.saldo).c || []).length) medio += `<div class="field"><span class="label">¿En qué cuenta de ${esc(nomPer(F.saldo))} entra? <small>(opcional)</small></span>${chipsDe('f', 'medioOtro', mediosDe(F.saldo).c.map(([id, nn]) => ['c:' + id, nn]), F.medioOtro)}</div>`;
@@ -3529,6 +3556,20 @@ function pendienteDe(f){
   if (!f || f.tipo !== 'pago' || !f.fecha) return null;
   return S.movs.find(m => m.id !== f.id && m.tipo === 'pago' && m.estado === 'pend' && m.tarjeta === f.tarjeta && m.moneda === f.moneda && mesDe(m.fecha) === mesDe(f.fecha)) || null;
 }
+// Gasto en otra moneda desde una cuenta que no tiene esa plata: avisa y deja descontarlo de los pesos de la cuenta
+function avisoSinMoneda(){
+  if (F.tipo !== 'gasto' || !F.cuenta || F.tarjeta || F.saldo || pagoOtro(F) || esPpal(F.moneda)) return '';
+  const c = CTA(F.cuenta), pp = monP().id; if (!c || !c.monedas.includes(pp)) return '';
+  const prev = F.id ? S.movs.find(m => m.id === F.id) : null;
+  let disp = ((saldos().por || {})[F.cuenta] || {})[F.moneda] || 0;
+  if (prev && prev.estado === 'pagado' && prev.cuenta === F.cuenta && prev.moneda === F.moneda && !prev.enPesos) disp += prev.monto || 0; // lo que ya estaba descontado
+  const monto = parseNum(F.montoTxt || '') || 0, tasa = tasaDe(F.moneda) || 1;
+  if (!F.enPesos && disp >= monto && disp > 0) return '';
+  const quedaria = disp - monto;
+  return `<div class="field aviso-mon" style="border:1px solid var(--pend);background:var(--pend-soft);border-radius:12px;padding:10px 12px">
+    <span style="font-size:14px"><b>${esc(c.nombre)} ${disp > 0.004 ? `tiene ${fmtEn(disp, F.moneda)}` : `no tiene ${esc(MON(F.moneda).nombre.toLowerCase())}`}</b>${monto && !F.enPesos ? ` (quedaría en ${fmtEn(quedaria, F.moneda)})` : ''}.</span>
+    <label class="check" style="margin-top:6px"><input type="checkbox" id="f-enpesos" ${F.enPesos ? 'checked' : ''}> Lo pagué con ${esc(MON(pp).nombre.toLowerCase())} de ${esc(c.nombre)}${monto ? `: se descuentan ${fmtEn(monto * tasa, pp)} (${fmtEn(monto, F.moneda)} a ${esc(monLbl(pp))} ${dec(tasa)})` : ''}</label></div>`;
+}
 function actualizarConv(){
   const n = parseNum($('#f-monto')?.value), conv = $('#f-conv');
   if (conv){
@@ -3596,6 +3637,7 @@ async function enviarForm(){
   }
   if (F.saldo) data.saldo = F.saldo;
   data.medioOtro = F.tipo === 'gasto' && (pagoOtro(F) || (F.saldo && !F.split)) && F.medioOtro ? F.medioOtro : null; // con qué pagó la otra persona, o en qué cuenta suya entra
+  if (!F.saldo) data.enPesos = F.tipo === 'gasto' && F.cuenta && !F.tarjeta && !pagoOtro(F) && F.enPesos && !esPpal(F.moneda) ? true : null; // pagado con los pesos de la cuenta
   data.sinPlata = F.saldo && !F.split && F.sinPlata ? true : null; if (data.sinPlata){ data.cuenta = null; data.tarjeta = null; data.medioOtro = null; } // deuda de antes: sin cuenta
   data.saldaMes = F.tipo === 'gasto' && F.split && !F.tarjeta && (F.cuotas|0) <= 1 && F.saldaMes ? true : null; // si no, entra en la cuenta del mes siguiente
   if (prev && prev.deOtro) data.deOtro = prev.deOtro;
@@ -4222,17 +4264,20 @@ function nuevoGastoViaje(e, fase){
 function vEventos(){
   if (S.evSel){ const e = EV(S.evSel); if (e) return vEvento(e); S.evSel = null; }
   const evs = S.evs || [];
-  const vivos = evs.filter(e => estadoEv(e) !== 'archivado').sort((a, b) => (a.desde || '').localeCompare(b.desde || ''));
+  const vivos = evs.filter(e => ['activo', 'proximo'].includes(estadoEv(e))).sort((a, b) => (a.desde || '').localeCompare(b.desde || ''));
+  const term = evs.filter(e => estadoEv(e) === 'terminado').sort((a, b) => (b.desde || '').localeCompare(a.desde || ''));
   const arch = evs.filter(e => estadoEv(e) === 'archivado').sort((a, b) => (b.desde || '').localeCompare(a.desde || ''));
   const meses = [...new Set(arch.flatMap(e => [mesDe(e.desde), mesDe(e.hasta || e.desde)]))].sort().reverse();
   const vis = S.evMes ? arch.filter(e => mesDe(e.desde) <= S.evMes && mesDe(e.hasta || e.desde) >= S.evMes) : arch;
-  const fila = e => { const st = estadoEv(e), tot = gastosEv(e.id).reduce((a, m) => a + enEv(m, e), 0); return `<div class="row click" data-act="evver" data-id="${e.id}"><div class="t">${icoEv(e)}${esc(e.nombre)}<span class="pill ${EST_PILL[st]}">${EST_LBL[st]}</span></div><div class="m">${rangoEv(e)} · ${e.tipo === 'viaje' ? 'Viaje' : 'Comida o salida'}${(e.participantes || []).length > 1 ? ` · con ${esc((e.participantes || []).filter(p => p.id !== 'yo').map(p => p.nombre).join(', '))}` : ''}</div><div class="a num">${fmtE(tot, e)}</div></div>`; };
+  const fila = e => { const st = estadoEv(e), tot = gastosEv(e.id).reduce((a, m) => a + enEv(m, e), 0); return `<div class="row click" data-act="evver" data-id="${e.id}"><div class="t">${icoEv(e)}${esc(e.nombre)}<span class="pill ${EST_PILL[st]}">${EST_LBL[st]}</span></div><div class="m">${rangoEv(e)} · ${e.tipo === 'viaje' ? 'Viaje' : 'Comida o salida'}${(e.participantes || []).length > 1 ? ` · con ${esc((e.participantes || []).filter(p => p.id !== 'yo').map(p => p.nombre).join(', '))}` : ''}</div><div class="a num">${fmtE(tot, e)}<span class="note" style="display:block;font-weight:400">gastado</span></div></div>`; };
+  const filaSin = e => fila(e).replace(/<span class="pill [^"]*">[^<]*<\/span>/, ''); // en Terminados y Archivados la etiqueta sobra
   return `
   <div class="top"><h1 style="font-size:22px">Viajes y salidas</h1><div class="chips"><button class="btn via" data-act="evnuevo" data-tipo="viaje">+ Viaje</button><button class="btn" data-act="evnuevo" data-tipo="evento">+ Comida o salida</button></div></div>
-  <section class="panel"><h2>En curso y próximos</h2><div class="list">${vivos.length ? vivos.map(fila).join('') : '<p class="empty">No hay viajes ni salidas activas. Al crear uno aparece en el inicio con su botón para cargar gastos.</p>'}</div></section>
+  <section class="panel"><h2>En curso y próximos</h2><div class="list">${vivos.length ? vivos.map(fila).join('') : '<p class="empty">No tenés viajes ni salidas en curso ni próximos. Al crear uno aparece en el inicio con su botón para cargar gastos.</p>'}</div></section>
+  ${term.length ? `<section class="panel"><h2>Terminados <span>${term.length}</span></h2><div class="list">${term.map(filaSin).join('')}</div><p class="note" style="margin:8px 0 0">Archivalos cuando termines de saldar las cuentas.</p></section>` : ''}
   <section class="panel"><h2>Archivados <span>${arch.length}</span></h2>
     ${meses.length ? `<div class="chips" style="margin-bottom:6px"><button class="chip" data-act="evmes" data-mk="" aria-pressed="${!S.evMes}">Todos</button>${meses.map(mk => `<button class="chip" data-act="evmes" data-mk="${mk}" aria-pressed="${S.evMes === mk}">${esc(nombreMes(mk))}</button>`).join('')}</div>` : ''}
-    <div class="list">${vis.length ? vis.map(fila).join('') : '<p class="empty">Cuando archivás un viaje o una salida, queda acá y deja de aparecer en el inicio.</p>'}</div></section>`;
+    <div class="list">${vis.length ? vis.map(filaSin).join('') : '<p class="empty">Cuando archivás un viaje o una salida, queda acá y deja de aparecer en el inicio.</p>'}</div></section>`;
 }
 function vEvento(e){
   const st = estadoEv(e), viaje = e.tipo === 'viaje', abierto = st !== 'archivado', parts = e.participantes || [];
@@ -4248,7 +4293,7 @@ function vEvento(e){
   if (viaje){
     const r = resumenViaje(e), deu = deudasViaje(e), cargas = cargasEv(e.id), sal = saldosEv(e.id), mano = esPpal(e.moneda) ? 1 : 0.01;
     const filaC = m => `<div class="row click" data-act="${m.sinPlata ? 'edit' : 'evcarga'}" data-id="${m.id}"><div class="t">${m.liq ? esc(m.concepto) : m.aportePor ? `Puso ${esc(nomPer(m.aportePor))}` : 'Pusiste vos'}</div><div class="m">${dia(m.fecha)} · ${m.liq ? (m.sinPlata ? 'no mueve plata' : m.viatico ? 'en los viáticos' : esc(nomCta(m.cuenta))) : m.aportePor ? 'de sus cuentas' : 'desde ' + esc(nomCta(m.cuenta))}${m.estado === 'pend' ? ' · <span class="pill pend">Confirmá la cuenta</span>' : ''}</div><div class="a num ${m.tipo === 'ingreso' ? 'pos' : ''}">${m.liq && m.tipo === 'gasto' ? '− ' : m.liq ? '+ ' : ''}${fmtE(enEv(m, e), e)}</div></div>`;
-    cuerpo = `<div class="grid4">${tile('Viáticos', r.pres ? fmtE(r.queda, e) : '—', r.cargas ? `quedan de ${fmtE(r.pres, e)}` : r.pres ? `presupuesto ${fmtE(r.pres, e)}, sin cargar` : 'todavía no cargaste', r.queda < 0)}${tile('Con tarjeta', fmtE(r.tarjeta, e), 'va al resumen de cada tarjeta')}${tile('Total del viaje', fmtE(r.total, e), `antes ${fmtE(r.pre, e)} · durante ${fmtE(r.viaje, e)}`)}${tile('Tu parte', fmtE(r.mia, e), parts.length > 1 ? 'de lo que se dividió' : 'todo es tuyo')}</div>
+    cuerpo = `<div class="grid4">${tile('Viáticos', r.pres ? fmtE(r.queda, e) : '—', r.cargas ? `quedan de ${fmtE(r.pres, e)} cargados${+e.presupuesto && Math.abs(+e.presupuesto - r.pres) >= 0.5 ? ` · presupuesto ${fmtE(+e.presupuesto, e)}` : ''}` : r.pres ? `presupuesto ${fmtE(r.pres, e)}, sin cargar` : +e.presupuesto ? `presupuesto ${fmtE(+e.presupuesto, e)}, todavía sin cargar` : 'todavía no cargaste', r.queda < 0)}${tile('Con tarjeta', fmtE(r.tarjeta, e), 'va al resumen de cada tarjeta')}${tile('Total del viaje', fmtE(r.total, e), `antes ${fmtE(r.pre, e)} · durante ${fmtE(r.viaje, e)}`)}${tile('Tu parte', fmtE(r.mia, e), parts.length > 1 ? 'de lo que se dividió' : 'todo es tuyo')}</div>${r.cargas && parts.length > 1 ? `<p class="note" style="margin:10px 2px 0">De los viáticos se resta todo lo gastado durante el viaje, lo haya pagado quien sea y con lo que sea (menos tarjeta), para que dé igual en las dos apps.</p>` : ''}
     <section class="panel"><h2>Viáticos <span class="num">${fmtE(r.cargas, e)}</span></h2>
       <div class="list">${cargas.length || sal.some(m => m.viatico) ? cargas.concat(sal.filter(m => m.viatico)).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(filaC).join('') : '<p class="empty">La plata que pasás al viaje desde una cuenta del día a día o de ahorro. Los gastos que pagás con viáticos restan de acá y no del día a día.</p>'}</div>
       ${abierto ? `<div class="chips" style="margin-top:8px"><button class="btn" data-act="evcarga" data-ev="${e.id}">+ Cargar viáticos</button></div>` : ''}
@@ -4857,6 +4902,7 @@ document.addEventListener('click', async ev => {
   if (a === 'respaldo'){ exportarCopia(); return; }
   if (a === 'importar'){ const f = $('#imp-file'); if (f){ f.value = ''; f.click(); } else { location.hash = '#ajustes'; } return; }
   if (a === 'impok'){ aplicarImport(t); return; }
+  if (a === 'impmodo' && IMP){ IMP.modo = t.dataset.v; mostrarImport(); return; }
   if (a === 'agrok'){ aplicarAgregar(t); return; }
   if (a === 'modo'){ cambiarModo(t.dataset.v); return; }
 });
@@ -4883,6 +4929,7 @@ document.addEventListener('change', ev => {
   if (ev.target.id === 'f-compensa' && F){ leerForm(); abrirHoja(true); return; }
   if (ev.target.dataset && ev.target.dataset.omp && F){ leerForm(); abrirHoja(true); return; }
   if (ev.target.id === 'f-sinplata' && F){ leerForm(); F.sinPlata = ev.target.checked; abrirHoja(true); return; }
+  if (ev.target.id === 'f-enpesos' && F){ leerForm(); F.enPesos = ev.target.checked; abrirHoja(true); return; }
   if (ev.target.id === 'f-saldames' && F){ leerForm(); F.saldaMes = ev.target.checked; abrirHoja(true); return; }
   if (ev.target.id === 'f-comp' && F){
     leerForm();
