@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
+<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-Bsmzzu2hB91qYoNhRwMgb6QZpdi6EJAbHSuxLAzjr9M=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14202c">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -626,7 +626,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 123; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 124; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -675,7 +675,7 @@ function tasasCalc(mons){
 }
 const txtCotiz = m => { const r = m.ref && MON(m.ref).id !== m.id && S.cfg.monedas.some(x => x.id === m.ref) ? MON(m.ref) : monP(), c = m.ref && r.id !== monP().id ? +m.cot || 0 : +m.tasa || 0;
   return m.inv && r.id !== monP().id ? `1 ${esc(r.simbolo)} = ${nf(c, 4)} ${esc(m.simbolo)}` : `1 ${esc(m.simbolo)} = ${esc(r.simbolo)} ${nf(m.ref && r.id !== monP().id ? c : (m.inv ? 0 : c), 4)}`; };
-const fmtEn = (n, id) => { const p = esPpal(id); const v = p ? Math.round(n||0) : Math.round((n||0)*100)/100; return (v < 0 ? '−' : '') + MON(id).simbolo + ' ' + nf(Math.abs(v), p ? 0 : 2); };
+const fmtEn = (n, id) => { const p = esPpal(id); const v = p ? Math.round(n||0) : Math.round((n||0)*100)/100; return (v < 0 ? '−' : '') + esc(MON(id).simbolo) + ' ' + nf(Math.abs(v), p ? 0 : 2); };
 const fmt = n => fmtEn(n, monP().id);
 const fmtM = m => fmtEn(m.monto, m.moneda);
 // Desglose por moneda original. Se acumula con sumMon(t, moneda, monto en esa moneda) y se muestra con txtMon:
@@ -1394,7 +1394,7 @@ async function crearLocalDB(alCambiar){
   const avisar = () => setTimeout(() => subs.forEach(f => f()), 0);
   const cambio = async () => { avisar(); await persistir(); if (alCambiar) alCambiar(); };
   if (habiaViejos) persistir();
-  const marcar = (n, id, del) => { const m = datos[META] || (datos[META] = {}); (m[n] || (m[n] = {}))[id] = del ? {t: Date.now(), del: true} : {t: Date.now()}; };
+  const marcar = (n, id, del) => { const m = datos[META] || (datos[META] = {}); (m[n] || (m[n] = {}))[id] = del ? {t: ahoraT(), del: true} : {t: ahoraT()}; };
   const col = n => datos[n] || (datos[n] = {});
   const snapDoc = (n, id) => ({id, exists: id in col(n), data: () => clon(col(n)[id]), metadata:{fromCache:false}});
   const snapCol = n => { const docs = Object.entries(col(n)).map(([id, d]) => ({id, data: () => clon(d)})); return {docs, empty: !docs.length, size: docs.length, metadata:{fromCache:false}}; };
@@ -1411,7 +1411,7 @@ async function crearLocalDB(alCambiar){
     doc: p => { const [n, id] = p.split('/'); return docRef(n, id); },
     // Importar una copia: lo que no está en la copia queda marcado como borrado, para que tampoco vuelva desde Drive
     reemplazar: async nuevo => {
-      nuevo = clon(nuevo || {}); const viejo = datos, t = Date.now(), meta = clon(viejo[META] || {});
+      nuevo = clon(nuevo || {}); const viejo = datos, t = ahoraT(), meta = clon(viejo[META] || {});
       for (const n of new Set([...Object.keys(viejo), ...Object.keys(nuevo)])){ if (n === META) continue; const m = meta[n] || (meta[n] = {});
         for (const id of Object.keys(viejo[n] || {})) if (!(id in (nuevo[n] || {}))) m[id] = {t, del:true};
         for (const id of Object.keys(nuevo[n] || {})) m[id] = {t}; }
@@ -1450,7 +1450,7 @@ const ALIAS = {movs2: COL.movs, plant2: COL.plant};
 const CFG_ALIAS = ['v2'];
 function normalizarDatos(d){
   if (!d || typeof d !== 'object') return d;
-  const [cn, cid] = COL.cfg.split('/'), meta = d[META], ahora = Date.now();
+  const [cn, cid] = COL.cfg.split('/'), meta = d[META], ahora = ahoraT();
   const mover = (deN, deId, aN, aId) => {
     const de = d[deN] || {}, a = d[aN] || (d[aN] = {});
     if (deId in de && !(aId in a && !(meta && meta[aN] && meta[aN][aId] && meta[aN][aId].del))){
@@ -1699,13 +1699,23 @@ async function buscarArchivo(){
   if (id) lsSet(LSD.archivoId, id); else lsDel(LSD.archivoId);
   return id;
 }
-async function bajarArchivo(id){ const r = await gapi(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`); try { return await r.json(); } catch(e){ return null; } }
+async function bajarArchivo(id){ // si el archivo existe pero no se puede leer, no se sigue: subir encima borraría lo que tiene
+  const r = await gapi(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`); let j;
+  try { j = await r.json(); } catch(e){ throw {code:'ilegible'}; }
+  if (j !== null && !(j && j.app === 'mis-gastos' && j.datos && typeof j.datos === 'object')) throw {code:'ilegible'};
+  return j; }
+// Diferencia entre el reloj del celular y la hora de Drive: cada cambio se marca con la hora corregida,
+// así un celular con el reloj atrasado no pierde sus cambios frente a otro.
+const LS_RELOJ = 'misgastos.relojDrive';
+const ahoraT = () => Date.now() + (+lsGet(LS_RELOJ) || 0);
+function medirReloj(j, t0, t1){ const srv = j && Date.parse(j.modifiedTime); if (!srv) return; const d = Math.round(srv - (t0 + t1) / 2); if (Math.abs(d) > 3000) lsSet(LS_RELOJ, String(d)); else lsDel(LS_RELOJ); lsSet(LS_RELOJ + '.medido', String(Date.now())); }
+const relojSinMedir = () => !(Math.abs(Date.now() - (+lsGet(LS_RELOJ + '.medido') || 0)) < 12 * 3600e3); // se vuelve a medir dos veces por día
 async function subirArchivo(id, obj){
   const cuerpo = JSON.stringify(obj);
-  if (id){ await gapi(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:cuerpo}); return id; }
+  if (id){ const t0 = Date.now(); const r = await gapi(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=id,modifiedTime`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:cuerpo}); try { medirReloj(await r.json(), t0, Date.now()); } catch(e){} return id; }
   const b = 'mg' + Math.random().toString(36).slice(2), meta = {name:DRIVE.archivo, mimeType:'application/json', description:'Base de datos de la app Mis gastos. No la edites a mano.'};
   const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${cuerpo}\r\n--${b}--`;
-  const j = await (await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + b}, body})).json();
+  const t0 = Date.now(); const j = await (await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + b}, body})).json(); medirReloj(j, t0, Date.now());
   lsSet(LSD.archivoId, j.id); return j.id;
 }
 // Texto estable de un objeto (claves ordenadas), para saber si dos versiones son iguales
@@ -1737,13 +1747,14 @@ async function sincronizar(manual){
     const local = S.db.crudo(), fus = fusionar(local, rem);
     const cambiosDeDrive = canon(fus) !== canon(local);
     if (cambiosDeDrive) await S.db.cargarCrudo(fus);
-    if (!id || canon(fus) !== canon(rem)){ const {[META]: meta, ...datos} = fus; await subirArchivo(id, {app:'mis-gastos', formato:2, actualizado:new Date().toISOString(), datos, meta}); }
+    if (!id || canon(fus) !== canon(rem) || relojSinMedir()){ const {[META]: meta, ...datos} = fus; await subirArchivo(id, {app:'mis-gastos', formato:2, actualizado:new Date().toISOString(), datos, meta}); }
     try { await sincronizarCompartidos(manual); } catch(e){ registrarError('Sincronizar con personas', e, manual ? 'No se pudo sincronizar lo compartido. Probá de nuevo.' : null); }
     try { await sincronizarGrupos(manual); } catch(e){ registrarError('Sincronizar grupos', e, manual ? 'No se pudo sincronizar un grupo. Probá de nuevo.' : null); }
     D.pendiente = false; D.necesitaToque = false; D.sincOk = true; lsSet(LSD.ultima, String(Date.now()));
     if (manual) toast(cambiosDeDrive ? 'Sincronizado: trajo cambios de Drive' : 'Sincronizado con Drive');
   } catch(e){
     if (e && e.code === 'token'){ D.necesitaToque = true; if (manual) toast('Tocá Sincronizar para volver a dar permiso'); }
+    else if (e && e.code === 'ilegible'){ D.error = 'No se pudo leer tu archivo de Drive. No se subió nada para no pisarlo: probá de nuevo en un rato.'; registrarError('Leer Drive', e); if (manual) toast(D.error); }
     else { D.error = navigator.onLine === false ? 'Sin internet: los cambios se suben a Drive cuando vuelva la conexión.' : 'No se pudo sincronizar con Drive.'; if (manual) toast(D.error); }
   } finally { D.sincronizando = false; render(); }
 }
@@ -1977,7 +1988,7 @@ async function invitarPersona(pid, btn){
   if (btn){ btn.disabled = true; btn.textContent = 'Invitando…'; }
   try {
     const yo = miEmail(), L = {f:null, yo:'A'};
-    const docs = {}, meta = {}, t = Date.now();
+    const docs = {}, meta = {}, t = ahoraT();
     const recs = {}, rmeta = {};
     for (const p of S.plant) if (recCompartible(p, pid)){ recs[p.id] = {...aRec(p, L), autor:'A'}; rmeta[p.id] = {t}; }
     for (const m of S.movs) if (vaAlCompartido(m, pid)){ docs[m.id] = {...aNeutro(m, pid, L), autor:'A'}; meta[m.id] = {t}; }
@@ -2112,7 +2123,7 @@ async function sincronizarEvs(a, x){
     const tl = (lm[e.id] || {}).t || 0, td = (a.emeta[did] || {}).t || 0;
     if (!evCompartible(e, pid)){ if (a.evs[did] && tl > td){ delete a.evs[did]; a.emeta[did] = {t: tl, del:true}; subir = true; } continue; }
     const n = {...aEvL(e, pid), liq:(a.evs[did] || {}).liq, autor: (a.evs[did] || {}).autor || K};
-    if (!a.evs[did] && !(a.emeta[did] || {}).del){ a.evs[did] = n; a.emeta[did] = {t: tl || Date.now()}; subir = true; }
+    if (!a.evs[did] && !(a.emeta[did] || {}).del){ a.evs[did] = n; a.emeta[did] = {t: tl || ahoraT()}; subir = true; }
     else if (a.evs[did] && tl > td && canon(aEvL(e, pid)) !== canon(aEvN(a.evs[did]))){ a.evs[did] = n; a.emeta[did] = {t: tl}; subir = true; }
   }
   for (const [lid, mt] of Object.entries(lm)) if (mt.del){
@@ -2166,7 +2177,7 @@ async function crearGrupo(e, btn){
   try {
     const mapa = {A:'yo'}, miembros = {A:{email: miEmail(), nombre: miNombre()}};
     gente.forEach((p, i) => { const l = LETRAS[i + 1]; mapa[l] = p.id; miembros[l] = {email: PER(p.id).email.toLowerCase(), nombre: nomPer(p.id)}; });
-    const g = {f:null, yo:'A', mapa}, toN = grToN(g), t = Date.now(), docs = {}, meta = {};
+    const g = {f:null, yo:'A', mapa}, toN = grToN(g), t = ahoraT(), docs = {}, meta = {};
     for (const m of gastosEv(e.id)){ docs[m.id] = {...aGev(m, e, toN, 'ev'), autor:'A'}; meta[m.id] = {t}; }
     const contenido = {app:GR.app, v:1, miembros, ev:{...aEvG({...e, grupo:g}), liq:(e.liquidaciones || []).map(l => liqN(l, toN))}, evt:t, docs, meta, actualizado:new Date().toISOString()};
     const b = 'mg' + Math.random().toString(36).slice(2), nombreArch = `mis-gastos-grupo-${e.nombre}.json`.replace(/[^\w.\-áéíóúñÁÉÍÓÚÑ]/g, '_');
@@ -2245,7 +2256,7 @@ async function sincronizarGrupo(e){
   for (const m of mios){
     const did = docDe(m); vistos.add(did);
     const tl2 = (lm[m.id] || {}).t || 0, td2 = (a.meta[did] || {}).t || 0, n = {...aGev(m, e, toN, 'ev'), autor: (a.docs[did] || {}).autor || K};
-    if (!a.docs[did] && !(a.meta[did] || {}).del){ a.docs[did] = n; a.meta[did] = {t: tl2 || Date.now()}; subir = true; }
+    if (!a.docs[did] && !(a.meta[did] || {}).del){ a.docs[did] = n; a.meta[did] = {t: tl2 || ahoraT()}; subir = true; }
     else if (a.docs[did] && tl2 > td2 && canon({...n, autor:undefined}) !== canon({...a.docs[did], autor:undefined})){ a.docs[did] = n; a.meta[did] = {t: tl2}; subir = true; }
   }
   const RI = +S.cfg.reinicio || 0;
@@ -2293,7 +2304,7 @@ async function sincronizarRecs(a, x){
     const tl = (lm[p.id] || {}).t || 0, td = (a.rmeta[did] || {}).t || 0;
     if (!recCompartible(p, pid)){ if (a.recs[did] && tl > td){ delete a.recs[did]; a.rmeta[did] = {t: tl, del:true}; subir = true; } continue; }
     const n = {...aRec(p, L), autor: (a.recs[did] || {}).autor || K};
-    if (!a.recs[did] && !(a.rmeta[did] || {}).del){ a.recs[did] = n; a.rmeta[did] = {t: tl || Date.now()}; subir = true; }
+    if (!a.recs[did] && !(a.rmeta[did] || {}).del){ a.recs[did] = n; a.rmeta[did] = {t: tl || ahoraT()}; subir = true; }
     else if (a.recs[did] && tl > td && recClave(n) !== recClave(a.recs[did])){ a.recs[did] = {...a.recs[did], ...n, nombre: a.recs[did].nombre, cat: a.recs[did].cat, autor: a.recs[did].autor}; a.rmeta[did] = {t: tl}; subir = true; }
   }
   for (const [lid, mt] of Object.entries(lm)) if (mt.del){
@@ -2346,7 +2357,7 @@ async function sincronizarCon(x){
       if (a.docs[did] && tl > td){ delete a.docs[did]; a.meta[did] = {t: tl, del:true}; subir = true; } continue; }
     const n = {...aNeutro(m, pid, L), autor: (a.docs[did] || {}).autor || K};
     if (a.docs[did]) for (const k of ['me', 'te', 'mev', 'ms', 'mc']) if (n[k] == null && a.docs[did][k] != null) n[k] = a.docs[did][k]; // datos que agregó la otra app: no se pierden
-    if (!a.docs[did] && !(a.meta[did] || {}).del){ a.docs[did] = n; a.meta[did] = {t: tl || Date.now()}; subir = true; }
+    if (!a.docs[did] && !(a.meta[did] || {}).del){ a.docs[did] = n; a.meta[did] = {t: tl || ahoraT()}; subir = true; }
     else if (a.docs[did] && tl > td && canon(n) !== canon(a.docs[did])){ a.docs[did] = n; a.meta[did] = {t: tl}; subir = true; }
   }
   // Borrados en mi app de cosas que estaban en el archivo
@@ -2652,7 +2663,7 @@ function vInicio(){
   // Recurrentes del mes: lo ya pagado (con cuenta o en el resumen de tarjeta de este mes) y lo que falta marcar
   const recHecho = Object.values(G.rec).reduce((a, v) => a + v, 0);
   const recFalta = pend.filter(p => p.kind === 'plant' ? p.p.tipo === 'gasto' && !p.p.tarjeta : p.kind === 'mov' && p.m && !isCard(p.m) && esRec(p.m, tplR)).reduce((a, p) => a + p.uyu, 0);
-  const notaCat = (v, t, o) => [t >= 1 ? `${Math.abs(v - t) < 1 ? 'todo' : fmt(t)} con tarjeta` : '', o && o.v >= 1 ? `${fmt(o.v)} lo pagó ${[...o.quien].join(' y ')}` : ''].filter(Boolean).join(' · ');
+  const notaCat = (v, t, o) => [t >= 1 ? `${Math.abs(v - t) < 1 ? 'todo' : fmt(t)} con tarjeta` : '', o && o.v >= 1 ? `${fmt(o.v)} lo pagó ${[...o.quien].map(esc).join(' y ')}` : ''].filter(Boolean).join(' · ');
   const PD = pendCats(mk, tplR, pend); // lo que falta marcar, por categoría: se ve rayado al final de cada barra
   const catL = CATS().map((c, i) => ({c, v: (r.cats[c.id] || 0) + (conTj[c.id] || 0), t: conTj[c.id] || 0, o: G.otros[c.id], p: PD.todo[c.id] || 0, i})).filter(x => x.v + x.p >= 1).sort((a,b) => b.v - a.v || b.p - a.p || a.i - b.i); // de mayor a menor gasto; las que están en 0 no se muestran
   const catMax = Math.max(1, ...catL.map(x => x.v + x.p));
@@ -2749,7 +2760,7 @@ function barraSemanas(mk, saldoFin){
   const [y, mo] = mk.split('-').map(Number), dias = new Date(y, mo, 0).getDate();
   const hoyMk = hoyMes(), diaHoy = mk === hoyMk ? +hoy().slice(8,10) : mk < hoyMk ? dias : 0;
   const varPorDia = Array(dias + 2).fill(0);
-  for (const m of S.movs) if (esVariable(m) && m.estado !== 'pend' && mesDe(m.fecha) === mk) varPorDia[Math.min(dias, +m.fecha.slice(8,10))] += toBase(m);
+  for (const m of S.movs) if (esVariable(m) && m.estado !== 'pend' && mesDe(m.fecha) === mk) varPorDia[Math.min(dias, +m.fecha.slice(8,10))] += toBase(m) * parteCat(m); // compartido: solo tu parte
   const suma = (a, b) => varPorDia.slice(a, b + 1).reduce((t, v) => t + v, 0);
   const cortes = [0, 1, 2, 3, 4].map(k => Math.round(dias * k / 4));
   const estados = [];
@@ -3195,7 +3206,7 @@ function vAjustes(){
       <span class="label">Así se ven los controles</span>
       <div class="chips"><span class="chip" aria-pressed="true">Súper</span><span class="chip" aria-pressed="false">Salud</span><span class="chip" aria-pressed="false">Extras</span></div>
       <div class="seg"><button type="button" tabindex="-1" aria-pressed="true">Hecho</button><button type="button" tabindex="-1" aria-pressed="false">Pendiente</button></div>
-      <label class="check"><input type="checkbox" checked tabindex="-1" onclick="return false"> Una opción tildada</label>
+      <label class="check"><input type="checkbox" checked tabindex="-1" style="pointer-events:none" aria-hidden="true"> Una opción tildada</label>
     </div>
     <p class="note" style="margin:8px 0 0">Cada tema tiene su versión clara y oscura. Los colores los elegís vos o quedan los del tema. Se guarda en este dispositivo.</p></section>
   <section class="panel"><h2>Monedas <span><button class="btn" data-act="monnew">Agregar</button></span></h2>
@@ -4849,12 +4860,18 @@ document.addEventListener('click', async ev => {
   if (a === 'agrok'){ aplicarAgregar(t); return; }
   if (a === 'modo'){ cambiarModo(t.dataset.v); return; }
 });
-document.addEventListener('submit', ev => {
+// Un solo envío a la vez: un doble toque en Guardar no carga dos veces. Y justo después de guardar,
+// un toque de más no abre lo que quedó debajo de la hoja.
+let ENVIANDO = false, TOQUE_BLOQ = 0;
+document.addEventListener('click', ev => { if (Date.now() < TOQUE_BLOQ){ ev.stopPropagation(); ev.preventDefault(); } }, true);
+document.addEventListener('submit', async ev => {
   ev.preventDefault();
+  if (ENVIANDO) return;
   const id = ev.target.id;
-  if (id === 'sheet') enviarForm(); else if (id === 'psheet') enviarPlant(); else if (id === 'msheet') enviarMover();
-  else if (id === 'ksheet') enviarCuenta(); else if (id === 'esheet') enviarPersona(); else if (id === 'tsheet') enviarTarjeta(); else if (id === 'osheet') enviarMoneda(); else if (id === 'catsheet') enviarCat(); else if (id === 'subsheet') enviarSub();
-  else if (id === 'gsheet') enviarEvGasto(); else if (id === 'vsheet') enviarEvento();
+  const fn = {sheet:enviarForm, psheet:enviarPlant, msheet:enviarMover, ksheet:enviarCuenta, esheet:enviarPersona, tsheet:enviarTarjeta, osheet:enviarMoneda, catsheet:enviarCat, subsheet:enviarSub, gsheet:enviarEvGasto, vsheet:enviarEvento}[id];
+  if (!fn) return;
+  ENVIANDO = true;
+  try { await fn(); } finally { ENVIANDO = false; if (!document.getElementById(id)) TOQUE_BLOQ = Date.now() + 250; }
 });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.dataset && d.dataset.recordar) lsSet('misgastos.' + d.dataset.recordar, d.open ? '1' : '0'); }, true);
 document.addEventListener('change', ev => {
