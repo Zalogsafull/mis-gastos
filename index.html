@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-wK7IR2PPqsTy0CDMTQ8d65UdG4zzK2jEboVNaca5Udc=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
+<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6rNghMXac/OJ+oL4pqTchLjPZf3GwXIghABK7fg+114=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14202c">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -626,7 +626,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 125; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 126; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -2554,7 +2554,10 @@ function render(){
 function avisoVersion(){
   for (const x of PERS().filter(x => x.link && x.link.f)){
     const v = lsGet('misgastos.ver.' + x.id); if (v === null || v === undefined || v === '') continue;
-    if (+v < APP_VER) return `<div class="panel status warn">${esc(x.nombre)} tiene la app desactualizada. Pedile que toque el botón de actualizar al lado del mes, así las cuentas entre ustedes quedan iguales en las dos apps.</div>`;
+    if (+v < APP_VER){
+      if (Date.now() < (+lsGet('misgastos.verCerrado.' + x.id) || 0)) continue; // ya le avisaste: vuelve a aparecer a los 3 días si sigue sin actualizar
+      return `<div class="panel status warn" style="display:flex;gap:10px;align-items:flex-start;justify-content:space-between"><span>${esc(x.nombre)} tiene la app desactualizada. Pedile que toque el botón de actualizar al lado del mes, así las cuentas entre ustedes quedan iguales en las dos apps.</span><button type="button" class="iconbtn" data-act="vercerrar" data-id="${esc(x.id)}" aria-label="Ya le avisé: ocultar por 3 días" title="Ya le avisé" style="flex:none">${chev('M6 6l12 12M18 6L6 18')}</button></div>`;
+    }
     if (+v > APP_VER) return `<div class="panel status warn" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${esc(x.nombre)} tiene una versión más nueva de la app. Actualizá la tuya para que las cuentas entre ustedes coincidan.</span><button type="button" class="btn" data-act="actualizarapp">Actualizar</button></div>`;
   }
   return '';
@@ -4902,6 +4905,7 @@ document.addEventListener('click', async ev => {
   if (a === 'respaldo'){ exportarCopia(); return; }
   if (a === 'importar'){ const f = $('#imp-file'); if (f){ f.value = ''; f.click(); } else { location.hash = '#ajustes'; } return; }
   if (a === 'impok'){ aplicarImport(t); return; }
+  if (a === 'vercerrar'){ lsSet('misgastos.verCerrado.' + t.dataset.id, String(Date.now() + 3 * 864e5)); toast('Listo. Si en 3 días sigue sin actualizar, vuelve a aparecer'); render(); return; }
   if (a === 'impmodo' && IMP){ IMP.modo = t.dataset.v; mostrarImport(); return; }
   if (a === 'agrok'){ aplicarAgregar(t); return; }
   if (a === 'modo'){ cambiarModo(t.dataset.v); return; }
