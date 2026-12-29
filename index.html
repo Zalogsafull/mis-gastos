@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6rNghMXac/OJ+oL4pqTchLjPZf3GwXIghABK7fg+114=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
+<!doctype html><html><head><meta charset=utf8><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-hlOxQwjly8S6LxOg9IctG279kL6UiTokn9oK4zj5gZI=' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://ssl.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Mis gastos</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14202c">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -626,7 +626,7 @@ const CFG0 = () => ({
 });
 // Dónde se guardan los datos de esta app (cada usuario tiene su propia base)
 const COL = {movs:'movimientos', plant:'recurrentes', cfg:'config/app'};
-const APP_VER = 126; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
+const APP_VER = 127; // versión de la app (igual al número del caché de sw.js): se comparte con la otra persona para avisar si alguno está desactualizado
 let vistaGuardada = 'monto'; try { vistaGuardada = localStorage.getItem('vistaAn') || 'monto'; } catch(e){}
 const S = {vistaAn: vistaGuardada,
   movs: [], plant: [], plan: {}, hist: {}, cfg: CFG0(), cfgExiste: false,
@@ -1365,6 +1365,20 @@ function serie(){
   }
   return out;
 }
+// El mes que viene, estimado con lo que ya está cargado: cuotas y resúmenes de tarjeta, recurrentes y lo que cargaste
+// con fecha de ese mes. Solo se dibuja en las gráficas (no entra en totales ni promedios) y va rayado.
+function mesEstimado(crudo){
+  const mk = addMes(hoyMes(), 1), tplR = idxRec(), r = resumen(mk), G = gastosMes(mk, tplR), pend = pendientes(mk), PD = pendCats(mk, tplR, pend);
+  const suma = (a, b) => { const o = {...a}; for (const [k, v] of Object.entries(b || {})) o[k] = (o[k] || 0) + v; return o; };
+  const invCat = {}; for (const p of pend){ const m = p.kind === 'plant' ? p.p : p.kind === 'mov' ? p.m : null; if (m && m.tipo === 'gasto' && sumaInv(m) && !m.tarjeta) invCat[m.cat] = (invCat[m.cat] || 0) + p.uyu; }
+  for (const x of itemsDelMes(mk).filter(x => !isCard(x.m)).concat(itemsDelMes(hoyMes()).filter(x => isCard(x.m)))) if (x.m.tipo === 'gasto' && x.m.estado === 'pagado' && sumaInv(x.m)) invCat[x.m.cat] = (invCat[x.m.cat] || 0) + x.uyu;
+  const ant = crudo[crudo.length - 1] || {}, mc = monCap(), tmc = tasaDe(mc) || 1, ahorro = r.ahorro + (r.ahoP || 0);
+  return {mk, est:true, todo: suma(G.todo, PD.todo), rec: suma(G.rec, PD.rec), tar: G.tar, tarSin: 0, cats: {}, pTodo:{}, pRec:{}, ingP:0, ahoP:0,
+    ing: r.ing + PD.ing, ext: 0, ahorro, salida: r.salida + (r.salP || 0) - (r.invAho || 0), pagos: r.pagos,
+    inv: Object.values(invCat).reduce((a, v) => a + v, 0), invCat, tmc, capMc: ant.capMc == null ? null : ant.capMc + ((ant.ahoP || 0) / (ant.tmc || tmc)) + ahorro / tmc};
+}
+// En las gráficas: si se ve el mes en curso, se agrega el que viene, estimado
+const conEstimado = (sel, crudo) => sel.some(x => x.mk === hoyMes()) && hoyMes() >= inicio() ? sel.concat([mesEstimado(crudo)]) : sel;
 const claveConcepto = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s*\*\s*\d+\s*$/,'').replace(/\s+\d+\s*\/\s*\d+\s*$/,'').replace(/\s+/g,' ').trim();
 // ¿Algún movimiento o plantilla usa esta cuenta / tarjeta / moneda?
 const usaCuenta = (id, mon) => S.movs.some(m => efectos(m).some(e => e.c === id && (!mon || e.mon === mon)) || (m.cuenta === id && (!mon || m.moneda === mon)))
@@ -2970,7 +2984,7 @@ function vAnalisis(){
   const hayExt = sel.some(x => x.ext >= 1), lblIng = pct ? 'Ingresos habituales = 100 %' : hayExt ? 'Ingresos habituales' : 'Ingresos';
   const legIng = `<span><i style="background:var(--c-ing);height:3px"></i>${lblIng}</span>` + (sel.some(x => x.ext >= 1) ? `<span><i style="background:repeating-linear-gradient(90deg,var(--c-ing) 0 5px,transparent 5px 9px);height:3px"></i>Ingresos totales</span>` : '') + `${sel.some(x => Object.values(x.pTodo || {}).some(v => v >= 1)) ? '<span><i class="i-pend"></i>Pendiente, sin marcar</span>' : ''}${sel.some(x => (x.ingP || 0) >= 1) ? '<span><i style="background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 7px);height:3px"></i>Ingresos con lo pendiente</span>' : ''}`;
   const G1 = gruposChart(sel, 'todo', 'ch1'), G4 = gruposChart(sel, 'rec', 'ch4'), G5 = gruposChart(sel, 'tar', 'ch5');
-  const notaCurso = enCurso ? `<p class="note" style="margin:6px 0 0">* ${esc(nombreMes(hoyMes()))} está en curso: se ve en las gráficas, pero no entra en los totales, los promedios ni la tasa.</p>` : '';
+  const notaCurso = enCurso ? `<p class="note" style="margin:6px 0 0">* ${esc(nombreMes(hoyMes()))} está en curso: se ve en las gráficas, pero no entra en los totales, los promedios ni la tasa. ${esc(nombreMes(addMes(hoyMes(), 1)).split(' ')[0])} (est.) va rayado: es una estimación con lo que ya está cargado para ese mes (cuotas, resúmenes de tarjeta, recurrentes y lo que cargaste con esa fecha).</p>` : '';
   return `
   <div class="top antop"><h1 style="font-size:22px">Análisis</h1><div class="chips fila">${ch('todos','Todo')}${anios.map(y => ch(y,y)).join('')}${ch('u12','Últimos 12 meses')}${ch('u6','Últimos 6 meses')}</div></div>
   <div class="grid4">
@@ -3033,22 +3047,29 @@ function dibujarViaje(){
 }
 function dibujarGraficas(){
   if (!window.Chart) return;
-  const crudo = serie(), sel = selAnalisis(aPesosHoy(crudo)), selCap = selAnalisis(crudo);
-  const labels = sel.map(x => etiquetaMes(x.mk));
+  const crudo = serie(), sel = conEstimado(selAnalisis(aPesosHoy(crudo)), crudo), selCap = conEstimado(selAnalisis(crudo), crudo);
+  const etiq = x => x.est ? [corto(x.mk).split(' ')[0], 'est.'] : etiquetaMes(x.mk); // el estimado en dos renglones, para que no se pise con el mes anterior
+  const labels = sel.map(etiq);
+  // El mes estimado va rayado con el color de cada serie, y las líneas llegan a él punteadas
+  const pats = {}, rayado = col => { if (pats[col]) return pats[col]; const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d');
+    g.globalAlpha = .28; g.fillStyle = col; g.fillRect(0, 0, 8, 8); g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(-2, 10); g.lineTo(10, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(6, 10); g.lineTo(10, 6); g.stroke(); return pats[col] = g.createPattern(c, 'repeat'); };
+  const fondo = (col, lista) => c => (lista || sel)[c.dataIndex] && (lista || sel)[c.dataIndex].est ? rayado(col) : col;
+  const tramo = lista => ({borderDash: c => (lista || sel)[c.p1DataIndex] && (lista || sel)[c.p1DataIndex].est ? [5, 4] : undefined});
   const grid = css('--line'), mc = monCap(), sim = monLbl(monP().id);
   Chart.defaults.font.family = css('--f-body'); Chart.defaults.color = css('--muted');
   const money = v => Math.abs(v) >= 1000 ? sim + ' ' + Math.round(v/1000).toLocaleString('es-UY') + ' mil' : sim + ' ' + Math.round(v).toLocaleString('es-UY');
-  const xs = {grid:{display:false}, ticks:{maxRotation:0, autoSkip:true, maxTicksLimit:12}};
+  const xs = {grid:{display:false}, ticks:{maxRotation:0, autoSkip: sel.length > 9, maxTicksLimit:12, font: sel.length > 6 && innerWidth < 500 ? {size:10} : undefined}}; // hasta 9 meses se ven todos los nombres, también el estimado
   const base = (enCap, stacked) => ({responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
-    plugins:{legend:{display:false}, tooltip:{filter: c => c.parsed.y != null && !(c.dataset.stack === 'ip' && !((sel[c.dataIndex] || {}).ingP >= 1)), callbacks:{label:c => `${c.dataset.label}: ${enCap ? fmtEn(c.parsed.y, mc) : fmt(c.parsed.y)}`}}},
+    plugins:{legend:{display:false}, tooltip:{filter: c => c.parsed.y != null && (c.parsed.y !== 0 || c.dataset.type === 'line') && !(c.dataset.stack === 'ip' && !((sel[c.dataIndex] || {}).ingP >= 1)), callbacks:{title: it => { if (!it.length) return ''; const l = it[0].label; return Array.isArray(l) || /,est\.$/.test(l) ? `${String(l).split(',')[0]} · estimado con lo cargado` : l; }, label:c => `${c.dataset.label}: ${enCap ? fmtEn(c.parsed.y, mc) : fmt(c.parsed.y)}`}}},
     scales:{x:{...xs, stacked}, y:{stacked, grid:{color:grid}, border:{display:false}, ticks:{callback: enCap ? (v => monLbl(mc) + ' ' + v.toLocaleString('es-UY')) : money}}}});
   // En "% del ingreso" cada barra se divide por el ingreso habitual de su mes (sin extras)
   const pct = S.vistaAn === 'pct', P_ = (v, x) => pct ? (ingHab(x) > 0 ? v / ingHab(x) * 100 : null) : v;
   const optsIng = () => { const o = base(false, true); if (pct){ o.scales.y.ticks.callback = v => v + ' %'; o.plugins.tooltip.callbacks.label = c => `${c.dataset.label}: ${c.parsed.y == null ? '—' : c.parsed.y.toFixed(1) + ' %'}`; } return o; };
   const hayExt = sel.some(x => x.ext >= 1);
-  const lineaIng = () => ({type:'line', label: pct ? 'Ingresos habituales (100 %)' : hayExt ? 'Ingresos habituales' : 'Ingresos', data:sel.map(x => pct ? (ingHab(x) > 0 ? 100 : null) : ingHab(x)), borderColor:css('--c-ing'), borderWidth:2, pointRadius: sel.length < 3 ? 3 : 0, tension:.25, stack:'i'});
+  const lineaIng = () => ({type:'line', label: pct ? 'Ingresos habituales (100 %)' : hayExt ? 'Ingresos habituales' : 'Ingresos', data:sel.map(x => pct ? (ingHab(x) > 0 ? 100 : null) : ingHab(x)), borderColor:css('--c-ing'), borderWidth:2, pointRadius: sel.length < 3 ? 3 : 0, tension:.25, stack:'i', segment: tramo()});
   // Con extras: además de los habituales, una línea punteada con los ingresos totales (habituales + extras)
-  const lineaTot = () => ({type:'line', label: pct ? 'Ingresos totales (% del habitual)' : 'Ingresos totales', data:sel.map(x => pct ? (ingHab(x) > 0 ? x.ing / ingHab(x) * 100 : null) : x.ing), borderColor:css('--c-ing'), borderDash:[5, 4], borderWidth:2, pointRadius: sel.length < 3 ? 3 : 0, tension:.25, stack:'it'});
+  const lineaTot = () => ({type:'line', label: pct ? 'Ingresos totales (% del habitual)' : 'Ingresos totales', data:sel.map(x => pct ? (ingHab(x) > 0 ? x.ing / ingHab(x) * 100 : null) : x.ing), borderColor:css('--c-ing'), borderDash:[5, 4], borderWidth:2, pointRadius: sel.length < 3 ? 3 : 0, tension:.25, stack:'it', segment: tramo()});
   // Pendientes: rayado gris arriba de cada barra, e ingresos por cobrar como una línea punteada gris por atrás de la de ingresos
   const rayas = (() => { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'), col = css('--muted') || '#888';
     g.globalAlpha = .22; g.fillStyle = col; g.fillRect(0, 0, 8, 8); g.globalAlpha = .7; g.strokeStyle = col; g.lineWidth = 1.5;
@@ -3056,25 +3077,26 @@ function dibujarGraficas(){
   const pendDe = (x, k, G) => { const o = x[k] || {}; return G.solo ? (o[G.solo.id] || 0) : Object.values(o).reduce((a, v) => a + v, 0); };
   const barraPend = (k, G, conPct) => sel.some(x => pendDe(x, k, G) >= 1) ? [{type:'bar', label:'Pendiente (sin marcar)', data:sel.map(x => { const v = pendDe(x, k, G); return v >= 1 ? (conPct ? P_(v, x) : v) : null; }), backgroundColor:rayas, borderColor:css('--muted'), borderWidth:{top:1, left:0, right:0, bottom:0}, borderDash:[3, 3], stack:'s', borderRadius:2}] : [];
   const lineaIngP = () => sel.some(x => (x.ingP || 0) >= 1) ? [{type:'line', label:'Ingresos con lo pendiente', data:sel.map((x, i) => !((x.ingP || 0) >= 1 || ((sel[i + 1] || {}).ingP || 0) >= 1) ? null : pct ? (ingHab(x) > 0 ? (x.ing + (x.ingP || 0)) / ingHab(x) * 100 : null) : x.ing + (x.ingP || 0)), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, pointRadius: c => (sel[c.dataIndex] && sel[c.dataIndex].ingP >= 1) ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'ip', order:20}] : [];
-  const serieBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => P_(g.v(x), x)), backgroundColor:g.colR(), stack:'s', borderRadius:2})).concat(barraPend('pTodo', G, true)).concat(G.solo ? [] : [lineaIng()].concat(hayExt ? [lineaTot()] : []).concat(lineaIngP())); // sola: sin la línea, la escala se ajusta a esa serie
+  const serieBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => P_(g.v(x), x)), backgroundColor:fondo(g.colR()), stack:'s', borderRadius:2})).concat(barraPend('pTodo', G, true)).concat(G.solo ? [] : [lineaIng()].concat(hayExt ? [lineaTot()] : []).concat(lineaIngP())); // sola: sin la línea, la escala se ajusta a esa serie
   const c1 = $('#ch1'), c2 = $('#ch2'), c3 = $('#ch3'), c4 = $('#ch4'), c5 = $('#ch5');
   if (c1) charts.push(new Chart(c1, {data:{labels, datasets: serieBarras(gruposChart(sel, 'todo', 'ch1'))}, options: optsIng()}));
   // Recurrentes y tarjeta: solo lo que son, en pesos (sin comparar con ingresos)
-  const soloBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => g.v(x)), backgroundColor:g.colR(), stack:'s', borderRadius:2}));
+  const soloBarras = G => G.series.map(g => ({type:'bar', label:g.nombre, data:sel.map(x => g.v(x)), backgroundColor:fondo(g.colR()), stack:'s', borderRadius:2}));
   if (c4){ const G4 = gruposChart(sel, 'rec', 'ch4'); charts.push(new Chart(c4, {data:{labels, datasets: soloBarras(G4).concat(barraPend('pRec', G4, false))}, options: base(false, true)})); }
   if (c5) charts.push(new Chart(c5, {data:{labels, datasets: soloBarras(gruposChart(sel, 'tar', 'ch5'))}, options: base(false, true)}));
   // Ahorro: lo pendiente de pasar al ahorro, rayado arriba de la barra. Capital: línea punteada gris hasta donde llegaría con lo pendiente.
   const ahoPend = selCap.some(x => (x.ahoP || 0) >= 1), opAho = base(false, true); opAho.plugins.tooltip.filter = c => c.parsed.y != null;
-  if (c2) charts.push(new Chart(c2, {type:'bar', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Ahorro', data:selCap.map(x => Math.max(0, x.ahorro)), backgroundColor:css('--c-ahorro'), borderRadius:3, stack:'s'}].concat(ahoPend ? [{label:'Pendiente (sin marcar)', data:selCap.map(x => (x.ahoP || 0) >= 1 ? x.ahoP : null), backgroundColor:rayas, borderColor:css('--muted'), borderWidth:{top:1, left:0, right:0, bottom:0}, stack:'s', borderRadius:3}] : [])}, options: opAho}));
+  if (c2) charts.push(new Chart(c2, {type:'bar', data:{labels: selCap.map(etiq), datasets:[{label:'Ahorro', data:selCap.map(x => Math.max(0, x.ahorro)), backgroundColor:fondo(css('--c-ahorro'), selCap), borderRadius:3, stack:'s'}].concat(ahoPend ? [{label:'Pendiente (sin marcar)', data:selCap.map(x => (x.ahoP || 0) >= 1 ? x.ahoP : null), backgroundColor:rayas, borderColor:css('--muted'), borderWidth:{top:1, left:0, right:0, bottom:0}, stack:'s', borderRadius:3}] : [])}, options: opAho}));
   const capP = (x, i) => { const ap = x => Math.abs(x.ahoP || 0) >= 1; return ap(x) ? x.capMc + x.ahoP / (x.tmc || 1) : ap(selCap[i + 1] || {}) ? x.capMc : null; };
   const capPend = selCap.some(x => Math.abs(x.ahoP || 0) >= 1), opCap = base(true, false); opCap.plugins.tooltip.filter = c => c.parsed.y != null && !(c.dataset.stack === 'cp' && !(Math.abs((selCap[c.dataIndex] || {}).ahoP || 0) >= 1));
-  if (c3) charts.push(new Chart(c3, {type:'line', data:{labels: selCap.map(x => corto(x.mk)), datasets:[{label:'Capital', data:selCap.map(x=>x.capMc), borderColor:css('--accent'), backgroundColor:css('--accent-soft'), fill:true, borderWidth:2, pointRadius: selCap.length < 3 ? 3 : 0, pointHoverRadius:4, tension:.25}].concat(capPend ? [{label:'Capital con lo pendiente', data:selCap.map(capP), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, fill:false, pointRadius: c => Math.abs((selCap[c.dataIndex] || {}).ahoP || 0) >= 1 ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'cp', order:20}] : [])}, options: opCap}));
+  if (c3) charts.push(new Chart(c3, {type:'line', data:{labels: selCap.map(etiq), datasets:[{label:'Capital', data:selCap.map(x=>x.capMc), borderColor:css('--accent'), backgroundColor:css('--accent-soft'), fill:true, borderWidth:2, pointRadius: c => (selCap[c.dataIndex] || {}).est ? 3 : selCap.length < 3 ? 3 : 0, pointHoverRadius:4, tension:.25, segment: tramo(selCap)}].concat(capPend ? [{label:'Capital con lo pendiente', data:selCap.map(capP), borderColor:css('--muted'), borderDash:[3, 4], borderWidth:2, fill:false, pointRadius: c => Math.abs((selCap[c.dataIndex] || {}).ahoP || 0) >= 1 ? 3 : 0, pointBackgroundColor:css('--muted'), tension:.25, stack:'cp', order:20}] : [])}, options: opCap}));
   // Inversiones: una línea por categoría con el total acumulado (sube cuando invertís y queda plana el resto)
   const c6 = $('#ch6');
   if (c6){ const cs = [...new Set(crudo.flatMap(x => Object.keys(x.invCat || {})))];
-    charts.push(new Chart(c6, {type:'line', data:{labels: selCap.map(x => corto(x.mk)), datasets: cs.map(id => { let a = 0; const acum = {}; for (const x of crudo){ a += ((x.invCat || {})[id] || 0) / x.tmc; acum[x.mk] = a; }
-      return {label:nomCat(id), data:selCap.map(x => acum[x.mk]), borderColor:colCatRes(id), backgroundColor:colCatRes(id), borderWidth:2, stepped:true, pointRadius:0, pointHoverRadius:4, fill:false}; })
-      .concat((() => { let a = 0; const acum = {}; for (const x of crudo){ a += (x.inv || 0) / x.tmc; acum[x.mk] = a; } // total de todas las categorías, punteado
+    const conEst = selCap.some(x => x.est) ? crudo.concat([selCap[selCap.length - 1]]) : crudo;
+    charts.push(new Chart(c6, {type:'line', data:{labels: selCap.map(etiq), datasets: cs.map(id => { let a = 0; const acum = {}; for (const x of conEst){ a += ((x.invCat || {})[id] || 0) / x.tmc; acum[x.mk] = a; }
+      return {label:nomCat(id), data:selCap.map(x => acum[x.mk]), borderColor:colCatRes(id), backgroundColor:colCatRes(id), borderWidth:2, stepped:true, pointRadius:0, pointHoverRadius:4, fill:false, segment: tramo(selCap)}; })
+      .concat((() => { let a = 0; const acum = {}; for (const x of conEst){ a += (x.inv || 0) / x.tmc; acum[x.mk] = a; } // total de todas las categorías, punteado
         return [{label:'Total', data:selCap.map(x => acum[x.mk]), borderColor:css('--ink'), borderWidth:2, borderDash:[5, 4], stepped:true, pointRadius:0, pointHoverRadius:4, fill:false}]; })())}, options: base(true, false)})); }
 }
 
